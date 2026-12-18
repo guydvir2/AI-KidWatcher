@@ -1,0 +1,30 @@
+# Portainer: Stacks > Add stack > Repository, compose path docker-compose.yml.
+# Set the variables below in the stack's "Environment variables" section.
+services:
+  kids-guard:
+    build: .
+    image: kids-guard:latest
+    container_name: kids-guard
+    restart: unless-stopped
+    ports:
+      - "8099:8099"
+    volumes:
+      - kids-guard-data:/data
+    environment:
+      KIDS: ${KIDS:-}                          # e.g. noa:Noa,ido:Ido
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      AUTH_PASS: ${AUTH_PASS:-}                # password for the 8099 page (user: any)
+      PUBLIC_URL: ${PUBLIC_URL:-http://192.168.30.12:8099}
+      INCLUDE_GROUPS: ${INCLUDE_GROUPS:-true}
+      ALERT_COOLDOWN_MIN: ${ALERT_COOLDOWN_MIN:-10}
+      LOG_MESSAGES: ${LOG_MESSAGES:-false}     # option B: full log on disk. Off.
+      GEMINI_ENABLED: ${GEMINI_ENABLED:-false} # optional AI second opinion. Off.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+    labels:
+      launcher.enable: "true"
+      launcher.name: "Kids Guard"
+      launcher.url: "http://192.168.30.12:8099"
+volumes:
+  kids-guard-data:
