@@ -45,7 +45,7 @@ http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && url.pathname === '/api/status') {
     return json(res, 200, {
-      version: process.env.npm_package_version || '0.1.0',
+      version: process.env.npm_package_version || '0.1.1',
       telegram: !!(config.telegram.token && config.telegram.chatId),
       gemini: config.gemini.enabled && !!config.gemini.apiKey,
       logMessages: config.logMessages,

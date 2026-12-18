@@ -27,7 +27,7 @@ export const config = {
   includeGroups: bool(process.env.INCLUDE_GROUPS, true),
   snippetChars: Number(process.env.SNIPPET_CHARS || 160),
   cooldownMin: Number(process.env.ALERT_COOLDOWN_MIN || 10),
-  publicUrl: process.env.PUBLIC_URL || 'http://192.168.30.12:8099',
+  publicUrl: process.env.PUBLIC_URL || 'http://192.168.30.12:8100',
   // Option B (off by default): keep a full message log on disk.
   logMessages: bool(process.env.LOG_MESSAGES, false),
   // Optional AI second opinion (off by default). Only rule-flagged messages are sent.
