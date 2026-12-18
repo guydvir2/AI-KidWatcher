@@ -1,11 +1,11 @@
 {
   "name": "kids-guard",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "WhatsApp safety alerts for kids",
   "main": "src/index.js",
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js && python3 -m unittest ios/test_kg_ios.py"
   },
   "dependencies": {
     "baileys": "^7.2.4",

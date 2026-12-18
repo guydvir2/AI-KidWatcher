@@ -22,7 +22,7 @@ export async function telegram(text) {
 
 const ICON = { high: '🔴', medium: '🟠', low: '🟡' };
 
-export function formatAlert({ kid, chatName, isGroup, fromMe, sender, text, result, ai }) {
+export function formatAlert({ kid, chatName, isGroup, fromMe, sender, text, result, ai, ts }) {
   const cats = result.hits.map((h) => h.label).join(', ');
   const who = fromMe ? `${kid.name} wrote` : `${sender || 'Someone'} wrote`;
   const snip = text.length > config.snippetChars ? text.slice(0, config.snippetChars) + '…' : text;
@@ -31,6 +31,7 @@ export function formatAlert({ kid, chatName, isGroup, fromMe, sender, text, resu
     `Chat: ${chatName}${isGroup ? ' (group)' : ''}`,
     `${who}: "${snip}"`,
   ];
+  if (ts) lines.push(`Sent: ${new Date(ts * 1000).toLocaleString('en-GB', { timeZone: process.env.TZ || 'Asia/Jerusalem', dateStyle: 'short', timeStyle: 'short' })}`);
   if (ai) lines.push(`AI: ${ai.reason}`);
   return lines.join('\n');
 }

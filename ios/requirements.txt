@@ -1,0 +1,2 @@
+pymobiledevice3==11.78.1
+iphone_backup_decrypt==0.12.0

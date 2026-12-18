@@ -7,11 +7,11 @@ import path from 'node:path';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'kg-'));
 delete process.env.TELEGRAM_BOT_TOKEN;
 const { loadRules } = await import('../src/rules.js');
-const { KidSession, extractText } = await import('../src/kid.js');
+const { WhatsAppLink, extractText } = await import('../src/whatsapp-link.js');
 const { rules } = loadRules([path.resolve('rules.yml')]);
 
 function session() {
-  const s = new KidSession({ id: 'noa', name: 'Noa' }, () => rules);
+  const s = new WhatsAppLink({ id: 'noa', name: 'Noa' }, () => rules);
   s.sock = { groupMetadata: async () => ({ subject: 'Class 7B' }) };
   return s;
 }
@@ -51,7 +51,7 @@ test('cooldown stops repeats in the same chat', async () => {
 });
 
 test('stranger asking for password alerts, known contact does not', async () => {
-  const s = session(); s.addKnown('777@s.whatsapp.net'); const c = capture();
+  const s = session(); s.proc.addKnown('777@s.whatsapp.net'); const c = capture();
   await s.onMessage(msg('777@s.whatsapp.net', 'what is your password'));
   await s.onMessage(msg('999@s.whatsapp.net', 'what is your password'));
   c.done();
