@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kids Guard</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1420; --card:#182033; --mut:#8a97b3; --ok:#3ecf8e; --warn:#f5a524; --bad:#f25f5c; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:#e8edf7; }
+  header { padding:18px 22px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  h1 { font-size:20px; margin:0; flex:1; }
+  .chips span { font-size:12px; padding:3px 9px; border-radius:99px; background:#24304a; margin-left:6px; }
+  .chips .on { background:#1d4a38; color:var(--ok); } .chips .off { color:var(--mut); }
+  main { display:grid; grid-template-columns:repeat(auto-fill,minmax(290px,1fr)); gap:16px; padding:0 22px 22px; }
+  .card { background:var(--card); border-radius:14px; padding:18px; }
+  .card h2 { margin:0 0 4px; font-size:18px; display:flex; align-items:center; gap:8px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--mut); }
+  .connected .dot { background:var(--ok); } .qr .dot, .reconnecting .dot { background:var(--warn); } .logged_out .dot { background:var(--bad); }
+  .mut { color:var(--mut); font-size:13px; }
+  img.qrimg { display:block; background:#fff; padding:8px; border-radius:10px; margin:12px 0 6px; width:240px; max-width:100%; }
+  button { background:#2a3654; color:#e8edf7; border:0; border-radius:8px; padding:7px 12px; cursor:pointer; font:inherit; font-size:13px; }
+  button:hover { background:#34436a; } button.danger { color:var(--bad); }
+  footer { padding:0 22px 22px; } footer p { margin:6px 0; }
+  .empty { padding:22px; color:var(--mut); }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Kids Guard</h1>
+  <div class="chips" id="chips"></div>
+  <button onclick="post('/api/test-alert')">Send test alert</button>
+  <button onclick="post('/api/reload-rules')">Reload rules</button>
+</header>
+<main id="kids"></main>
+<footer class="mut">
+  <p>Link: on the kid's phone open WhatsApp → Settings → Linked devices → Link a device, and scan the code.</p>
+  <p>Read-only: this app never sends messages. Alerts go to Telegram only.</p>
+</footer>
+<script>
+const LABEL = { starting:'Starting…', qr:'Waiting for QR scan', connected:'Connected', reconnecting:'Reconnecting…', logged_out:'Link dropped' };
+const ago = (t) => { if (!t) return 'no messages yet'; const m = Math.round((Date.now()-t)/60000); return m < 1 ? 'last message just now' : m < 60 ? `last message ${m} min ago` : `last message ${Math.round(m/60)} h ago`; };
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+async function post(u, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  const r = await fetch(u, { method:'POST' }); const j = await r.json().catch(()=>({}));
+  alert(j.ok ? 'Done' : 'Failed: ' + (j.error || r.status)); refresh();
+}
+async function refresh() {
+  const s = await (await fetch('/api/status')).json();
+  const chip = (on, t) => `<span class="${on?'on':'off'}">${t} ${on?'on':'off'}</span>`;
+  document.getElementById('chips').innerHTML = chip(s.telegram,'Telegram') + chip(s.gemini,'AI check') + chip(s.logMessages,'Full log') + `<span>v${esc(s.version)}</span>`;
+  const el = document.getElementById('kids');
+  if (!s.kids.length) { el.innerHTML = '<div class="empty">No kids configured. Set KIDS="noa:Noa,ido:Ido" in the Portainer stack.</div>'; return; }
+  el.innerHTML = s.kids.map(k => `
+    <div class="card ${k.state}">
+      <h2><span class="dot"></span>${esc(k.name)}</h2>
+      <div class="mut">${LABEL[k.state] || k.state}${k.me ? ' · ' + esc(k.me) : ''}</div>
+      ${k.qr ? `<img class="qrimg" src="${k.qr}" alt="QR"><div class="mut">Scan with ${esc(k.name)}'s phone</div>` : ''}
+      ${k.state === 'connected' ? `<p class="mut">${ago(k.lastMessageAt)} · ${k.alertsSent} alerts · ${k.knownChats} known chats</p>
+        <button class="danger" onclick="post('/api/kids/${k.id}/unlink','Unlink ${esc(k.name)}? You will need to scan again.')">Unlink</button>` : ''}
+    </div>`).join('');
+}
+refresh(); setInterval(refresh, 4000);
+</script>
+</body>
+</html>
