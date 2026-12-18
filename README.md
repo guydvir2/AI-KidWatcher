@@ -1,6 +1,6 @@
 # Kids Guard
 
-WhatsApp safety alerts for kids. It runs as one Docker container on docker-host, port 8099.
+WhatsApp safety alerts for kids. It runs as one Docker container on docker-host, port 8100 by default (`HOST_PORT`).
 Nothing is installed on the phones. Works with Android and iPhone.
 
 Each kid's WhatsApp is linked once by QR, the same way WhatsApp Web works. Live messages are
@@ -36,11 +36,12 @@ with the kid's name, the chat, the reason and a short snippet.
    | `KIDS` | `noa:Noa,ido:Ido` | `id:Name`, comma separated. Add a kid by adding one entry. |
    | `TELEGRAM_BOT_TOKEN` | `123:ABC…` | from BotFather |
    | `TELEGRAM_CHAT_ID` | `12345678` | your chat, or a parents' group |
-   | `AUTH_PASS` | `…` | password for the 8099 page (any username) |
+   | `HOST_PORT` | `8100` | host port for the web page, change it if 8100 is taken |
+   | `AUTH_PASS` | `…` | password for the web page (any username) |
    | `GEMINI_ENABLED` | `false` | optional AI second opinion, see below |
    | `LOG_MESSAGES` | `false` | option B, full log, see below |
 
-4. Deploy, open `http://192.168.30.12:8099`, press **Send test alert**, then scan each kid's QR code
+4. Deploy, open `http://192.168.30.12:8100`, press **Send test alert**, then scan each kid's QR code
    from their phone: WhatsApp, then Settings, then Linked devices, then Link a device.
 
 ## How alerts are decided

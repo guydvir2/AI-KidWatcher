@@ -7,15 +7,15 @@ services:
     container_name: kids-guard
     restart: unless-stopped
     ports:
-      - "8099:8099"
+      - "${HOST_PORT:-8100}:8099"   # set HOST_PORT if 8100 is taken
     volumes:
       - kids-guard-data:/data
     environment:
       KIDS: ${KIDS:-}                          # e.g. noa:Noa,ido:Ido
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
-      AUTH_PASS: ${AUTH_PASS:-}                # password for the 8099 page (user: any)
-      PUBLIC_URL: ${PUBLIC_URL:-http://192.168.30.12:8099}
+      AUTH_PASS: ${AUTH_PASS:-}                # password for the web page (user: any)
+      PUBLIC_URL: ${PUBLIC_URL:-http://192.168.30.12:${HOST_PORT:-8100}}
       INCLUDE_GROUPS: ${INCLUDE_GROUPS:-true}
       ALERT_COOLDOWN_MIN: ${ALERT_COOLDOWN_MIN:-10}
       LOG_MESSAGES: ${LOG_MESSAGES:-false}     # option B: full log on disk. Off.
@@ -25,6 +25,6 @@ services:
     labels:
       launcher.enable: "true"
       launcher.name: "Kids Guard"
-      launcher.url: "http://192.168.30.12:8099"
+      launcher.url: "http://192.168.30.12:${HOST_PORT:-8100}"
 volumes:
   kids-guard-data:
