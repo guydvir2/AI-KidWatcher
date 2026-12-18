@@ -1,48 +1,64 @@
 # Kids Guard
 
-WhatsApp safety alerts for kids. It runs as one Docker container on docker-host, port 8100 by default (`HOST_PORT`).
-Nothing is installed on the phones. Works with Android and iPhone.
+WhatsApp safety alerts for kids. It runs as one Docker container on docker-host, by default on
+port 8100 (`HOST_PORT`). Alerts go to **Telegram**. By default nothing is stored, so it is alerts only.
 
-Each kid's WhatsApp is linked once by QR, the same way WhatsApp Web works. Live messages are
-checked against keyword rules (English + Hebrew), and a risky message sends you a **Telegram alert**
-with the kid's name, the chat, the reason and a short snippet.
+There are two sources. Use either one or both:
 
-> **Alerts only.** By default, no messages are stored. Message text stays in RAM, plus the last
-> 6 lines per chat for AI context, and is gone on restart. The only thing written to disk is the
-> list of chat IDs the kid already knows, which powers "new contact" detection.
+| Source | Phones | Delay | Needs |
+|---|---|---|---|
+| **iPhone backup** (main) | iPhone | nightly, so up to a day | one USB pairing per phone, the phone on home Wi-Fi at night |
+| **WhatsApp link** (optional) | any | live | a WhatsApp account that can link devices. **Parent-managed accounts can't.** |
 
-## ⚠️ Read first
+## iPhone source: how it works
 
-- **WhatsApp ToS / ban risk.** This uses an unofficial WhatsApp Web library ([Baileys](https://github.com/WhiskeySockets/Baileys)).
-  WhatsApp does not allow unofficial clients. Kids Guard is **read-only**: it never sends messages, read
-  receipts or presence, which keeps the risk low. The risk is still not zero, and in the worst case
-  WhatsApp could ban the kid's number.
-- **The kid's phone has to open WhatsApp about every 14 days**, or WhatsApp drops the link. When that
-  happens you get a Telegram alert and the page shows a new QR code.
-- **The kid can see it** under Linked devices, where it shows as "Kids Guard" on Ubuntu, and can unlink
-  it. That fits with the kids knowing about it.
-- Only the official `baileys` npm package is used, pinned in `package-lock.json`. Fake "baileys" forks on npm have shipped malware.
+1. **Once:** plug the iPhone into docker-host by USB, then tap **Trust** and enter the passcode. The container
+   turns on Wi-Fi sync and **encrypted backups** with your `IOS_BACKUP_PASSWORD`.
+2. **Every night** (`IOS_SCAN_TIME`, default 02:30) it backs up the phone over Wi-Fi. Only WhatsApp's chat
+   database is kept, and the phone's other data is streamed and dropped. Then it decrypts the database,
+   reads the messages that are new since the last scan, checks them against the rules and sends alerts.
+3. **It deletes the backup.** All it keeps between runs is the last message number and the list of known chats.
 
-## Setup
+Nothing is installed on the phone. The pairing lasts until the phone is reset or "Reset Location &
+Privacy" is used. If a scan fails, it retries every 30 minutes, up to 4 times, and then sends you an alert.
 
-1. **Telegram bot:** in Telegram, message @BotFather, send `/newbot` and copy the token. Send your new bot
-   any message, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
-2. **Portainer:** go to Stacks, then Add stack, then Repository. Use the URL `https://github.com/guydvir2/AI-KidWatcher`,
-   reference `refs/heads/main`, compose path `docker-compose.yml`. Turn authentication on (your GitHub token) only if the repo is private.
-3. **Environment variables** in the stack:
+**First scan:** this covers the last 24 hours only (`FIRST_SCAN_HOURS`), and you also get a summary message.
+That makes a good first test on your own phone.
 
-   | Variable | Example | Notes |
-   |---|---|---|
-   | `KIDS` | `noa:Noa,ido:Ido` | `id:Name`, comma separated. Add a kid by adding one entry. |
-   | `TELEGRAM_BOT_TOKEN` | `123:ABC…` | from BotFather |
-   | `TELEGRAM_CHAT_ID` | `12345678` | your chat, or a parents' group |
-   | `HOST_PORT` | `8100` | host port for the web page, change it if 8100 is taken |
-   | `AUTH_PASS` | `…` | password for the web page (any username) |
-   | `GEMINI_ENABLED` | `false` | optional AI second opinion, see below |
-   | `LOG_MESSAGES` | `false` | option B, full log, see below |
+### iPhone setup
 
-4. Deploy, open `http://192.168.30.12:8100`, press **Send test alert**, then scan each kid's QR code
-   from their phone: WhatsApp, then Settings, then Linked devices, then Link a device.
+1. **Proxmox USB passthrough (once):** go to the docker-host VM, then Hardware, then Add, then USB Device.
+   Choose "Use USB Vendor/Device ID" and pick the Apple iPhone. Plug the phone in first so it shows up in the list.
+2. **Give the phone a fixed IP** with a DHCP reservation on your router. On the iPhone's Wi-Fi settings,
+   set **Private Wi-Fi Address** to *Fixed* or *Off* for the home network.
+3. **Stack variables:** `IPHONES=guy:Guy:192.168.30.50` (`id:Name:IP`, comma separated) and
+   `IOS_BACKUP_PASSWORD=<pick one, keep it safe>`.
+   If the phone **already** has encrypted backups from Finder or iTunes, use *that* password.
+4. Redeploy, open the page, plug the phone in, unlock it, press **Pair (USB)**, then tap **Trust** and
+   enter the passcode. You may be asked for the passcode a second time, for backup encryption.
+5. Unplug the phone and press **Scan now**. The first scan takes a while, roughly one minute per GB on the phone.
+
+**Tips:** the backup works best when the phone is charging and on Wi-Fi, which is why it runs at night.
+iOS can show "Backing up" in Settings while it runs.
+
+## WhatsApp link source (optional)
+
+This links a WhatsApp account as a "linked device", the same way WhatsApp Web works, and gives live
+alerts. Set `KIDS=noa:Noa`, open the page and scan the QR code. **Not possible on parent-managed accounts.**
+
+⚠️ It uses the unofficial [Baileys](https://github.com/WhiskeySockets/Baileys) library, which carries a WhatsApp
+ToS / ban risk. It is read-only to keep that risk low. The phone has to open WhatsApp about every 14 days.
+The iPhone source has **no** ban risk, because it only reads the phone's own backup.
+
+## Setup common to both
+
+1. **Telegram bot:** in Telegram, message @BotFather, send `/newbot` and copy the token. Send your bot any
+   message, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
+2. **Portainer:** go to Stacks, then Add stack, then Repository. Use `https://github.com/guydvir2/AI-KidWatcher`,
+   reference `refs/heads/main`, compose path `docker-compose.yml`.
+3. **Variables:** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `AUTH_PASS` (the page password), and `HOST_PORT`
+   if 8100 is taken.
+4. Open `http://192.168.30.12:8100` and press **Send test alert**.
 
 ## How alerts are decided
 
@@ -66,12 +82,13 @@ is sent anyway. Trade-off: fewer false alarms, but those snippets leave your net
 
 ## Optional: full log (option B, off)
 
-`LOG_MESSAGES=true` writes every text message to `/data/kids/<id>/log-YYYY-MM.jsonl`. There is no viewer yet.
+`LOG_MESSAGES=true` writes every text message to `log-YYYY-MM.jsonl` in that person's data folder. There is no viewer yet.
 
 ## Dev
 
 ```
 npm ci
+pip install -r ios/requirements.txt   # for the iPhone tests
 npm test
 KIDS="noa:Noa" DATA_DIR=./.data npm start
 ```
