@@ -60,8 +60,10 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.8.0"
+VERSION = "0.9.0"
 CHANGES = [
+    ("0.9.0", "Simpler look: alerts are clear cards (who, where, why). Each alert shows how it was found: "
+              "🔤 word rule or 🤖 AI. Settings has a Simple / Advanced switch; Simple is for parents."),
     ("0.8.0", "Settings: 'What counts as bad' list, 17 topics, each Off / Notice / Alert / Urgent, used by the word rules "
               "and the AI. New topics: scams, weapons, gambling, hate, eating disorders, dangerous challenges, late-night chat."),
     ("0.7.2", "Curses are now low (alert only together with another hit). AI retries when the service is busy (503)."),
@@ -193,6 +195,9 @@ TG = {  # Telegram texts, in the parent's language
 RANK = kg_rules.RANK
 
 
+SRC_ICON = {"rule": "🔤", "ai": "🤖", "both": "🔤🤖"}
+
+
 def process(phone, db, now=None):
     """Check new messages of one phone. Returns the summary dict. Saves alerts as events."""
     s = STORE.settings(reveal=True)
@@ -253,24 +258,26 @@ def process(phone, db, now=None):
                 cats = [{"label": a["category"], "label_he": a["category"], "kw": None}]
         if not sev:
             continue
-        alerts.append((m, sev, cats, a))
+        ai_yes = bool(a and a["risky"])
+        source = ("both" if r["alert"] and ai_yes else "ai" if ai_yes else "rule")
+        alerts.append((m, sev, cats, a, source))
 
     kid = phone.get("kid") or phone.get("name") or "Kid"
     t = TG[s.get("lang", "en")]
     lk = "label_he" if s.get("lang") == "he" else "label"
-    for m, sev, cats, a in alerts:
+    for m, sev, cats, a, source in alerts:
         who = t["kid_wrote"].format(kid=kid) if m["fromMe"] else t["wrote"].format(who=m["sender"] or t["someone"])
         where = f"{m['chatName']} ({t['group'] if m['isGroup'] else t['private']})"
         title = f"{kid}: {', '.join(c['label'] for c in cats)}"
         notify({"kind": "alert", "phone": phone["id"], "kid": kid, "severity": sev, "title": title,
                 "chat": m["chatName"], "isGroup": m["isGroup"], "fromMe": m["fromMe"], "who": m["sender"],
-                "text": m["text"][:600], "categories": cats, "ai": a["reason"] if a else None,
+                "text": m["text"][:600], "categories": cats, "ai": a["reason"] if a else None, "source": source,
                 "sentAt": m["ts"] * 1000},
-               f"{SEV_ICON.get(sev, '')} Kids Guard: {kid}: {', '.join(c[lk] for c in cats)}\n{where}\n{who}: {m['text'][:400]}"
+               f"{SEV_ICON.get(sev, '')} Kids Guard: {kid}: {', '.join(c[lk] for c in cats)} {SRC_ICON[source]}\n{where}\n{who}: {m['text'][:400]}"
                + (f"\nAI: {a['reason']}" if a and a.get("reason") else ""))
 
     c = Counter((m["isGroup"], m["fromMe"]) for m in msgs)
-    sev_c = Counter(sev for _, sev, _, _ in alerts)
+    sev_c = Counter(x[1] for x in alerts)
     summary = {"messages": len(msgs), "alerts": len(alerts), "high": sev_c["high"], "medium": sev_c["medium"],
                "low": sev_c["low"], "dismissed": dismissed, "ai_error": ai_error,
                "chats": len({m["chatId"] for m in msgs}), "private_in": c[(False, False)],

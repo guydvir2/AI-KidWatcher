@@ -80,6 +80,7 @@ class TestCheck(Base):
         self.assertEqual((s["messages"], s["alerts"], s["group_in"], s["private_out"]), (4, 1, 1, 1))
         ev = kg_app.STORE.events(kind="alert")[0]
         self.assertEqual((ev["severity"], ev["chat"], ev["isGroup"], ev["kid"]), ("medium", "Class 7B", True, "Or"))
+        self.assertEqual(ev["source"], "rule")
         # second scan: nothing new
         s2 = kg_app.process(kg_app.STORE.phone(self.pid), self.db)
         self.assertEqual(s2["messages"], 0)
@@ -110,7 +111,9 @@ class TestCheck(Base):
         self.assertEqual(s["alerts"], 2)  # AI hit + rules safety net
         self.assertIn("lol stop", a.call_args[0][3])
         top = [e for e in kg_app.STORE.events(kind="alert") if e["severity"] == "high"][0]
-        self.assertEqual((top["text"], top["ai"]), ("hi", "stranger asks"))
+        self.assertEqual((top["text"], top["ai"], top["source"]), ("hi", "stranger asks", "ai"))
+        other = [e for e in kg_app.STORE.events(kind="alert") if e["severity"] != "high"][0]
+        self.assertEqual(other["source"], "rule")
 
     def test_ai_failure_falls_back_to_rules(self):
         kg_app.STORE.update_settings({"engine": "rules+ai", "ai_key": "k"})

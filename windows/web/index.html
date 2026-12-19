@@ -107,6 +107,21 @@
   .seg button.on.off { background:#2a3040; color:var(--text); } .seg button.on.low { background:#36331a; color:var(--low); }
   .seg button.on.medium { background:#3a2c14; color:var(--warn); } .seg button.on.high { background:#3a1717; color:var(--bad); }
   .seg button:disabled { opacity:.35; }
+  body.simple .adv { display:none !important; }
+  .alist { display:grid; gap:10px; }
+  .ac { background:var(--card); border:1px solid var(--line); border-inline-start:4px solid var(--line2); border-radius:12px; padding:12px 14px; }
+  .ac.high { border-inline-start-color:var(--bad); } .ac.medium { border-inline-start-color:var(--warn); } .ac.low { border-inline-start-color:var(--low); }
+  .ac.gone { opacity:.55; }
+  .ac-top { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  .ac-top b { font-size:15px; }
+  .src { font-size:12px; padding:2px 8px; border-radius:99px; background:#1e2840; color:#b9c6e0; white-space:nowrap; }
+  .ac-who { margin-top:6px; color:var(--mut); }
+  .ac q { quotes:none; display:block; background:#0d1320; border-radius:8px; padding:8px 10px; margin-top:6px; white-space:pre-wrap; unicode-bidi:plaintext; font-size:15px; }
+  .ac-why { margin-top:6px; font-size:12px; color:var(--dim); }
+  .ac-foot { display:flex; align-items:center; gap:8px; margin-top:6px; }
+  .li { display:flex; gap:10px; align-items:baseline; padding:8px 12px; border-bottom:1px solid #1b2336; font-size:13px; }
+  .li .when { margin-inline-start:auto; white-space:nowrap; color:var(--dim); font-size:12px; }
+  .modes { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
   @media (max-width: 900px) { aside { width:64px; } .brand span, .nav .lbl, .side-foot { display:none; } .kpis { grid-template-columns:repeat(2,1fr); } }
 </style>
 </head>
@@ -120,7 +135,7 @@
   </div>
 </aside>
 <main>
-  <div class="top"><h1 id="title"></h1><span id="chips"></span></div>
+  <div class="top"><h1 id="title"></h1><span id="chips" class="adv"></span></div>
   <div id="upd"></div>
   <div id="checkin"></div>
   <div id="job"></div>
@@ -129,17 +144,17 @@
   <div class="view" id="v-overview">
     <div class="kpis" id="kpis"></div>
     <div class="grid" id="kidpanels"></div>
-    <div class="panel sect"><h3><span data-i="recent"></span><button class="ghost end" onclick="tab('alerts')" data-i="see_all"></button></h3><div id="recent"></div></div>
+    <div class="sect"><h3 class="mut" style="display:flex;font-size:13px;margin:0 0 10px"><span data-i="recent"></span><button class="ghost end" onclick="tab('alerts')" data-i="see_all"></button></h3><div id="recent"></div></div>
   </div>
 
   <div class="view" id="v-alerts" hidden>
     <div class="filters">
       <select id="f-phone" onchange="loadEvents()"></select>
       <select id="f-kind" onchange="loadEvents()"></select>
-      <span class="dim" id="keep"></span>
+      <span class="dim adv" id="keep"></span>
       <button class="danger end" id="clearbtn" onclick="clearFeed()" data-i="clear"></button>
     </div>
-    <div class="panel" style="padding:4px 6px" id="feed"></div>
+    <div id="feed"></div>
   </div>
 
   <div class="view" id="v-phones" hidden>
@@ -167,6 +182,9 @@
   </div>
 
   <div class="view" id="v-settings" hidden>
+    <div class="panel modes" style="margin-bottom:14px"><b data-i="mode_h"></b>
+      <span class="seg"><button id="m-simple" onclick="setMode('simple')" data-i="m_simple"></button><button id="m-adv" onclick="setMode('adv')" data-i="m_adv"></button></span>
+      <span class="dim" data-i="mode_p"></span></div>
     <div class="panel" style="margin-bottom:14px">
       <h2 data-i="bad_h"></h2>
       <p class="mut" data-i="bad_p"></p>
@@ -181,24 +199,26 @@
           <label><input type="radio" name="engine" value="rules+ai"><span><b data-i="eng_mix"></b><small data-i="eng_mix_d"></small></span></label>
           <label><input type="radio" name="engine" value="ai"><span><b data-i="eng_ai"></b><small data-i="eng_ai_d"></small></span></label>
         </div>
+        <div id="aibox">
         <label>AI</label>
         <div class="row" style="margin:0">
           <select id="ai_provider"><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="openai">OpenAI ChatGPT</option></select>
-          <input id="ai_model" style="width:170px">
+          <input id="ai_model" class="adv" style="width:170px">
         </div>
         <label data-i="api_key"></label>
         <input id="ai_key" type="password" style="width:100%">
         <p class="dim" id="keyhelp"></p>
         <div class="row"><button class="main" onclick="saveAi()" data-i="save"></button><button onclick="post('/api/ai/test')" data-i="test_key"></button></div>
+        </div>
       </div>
       <div class="panel">
         <h2 data-i="night_h"></h2>
         <p class="mut" data-i="night_p"></p>
         <p class="bad" id="nightwarn" hidden></p>
         <div class="row"><input id="scan_time" type="time"><button class="main" onclick="saveSet({scan_time: v('scan_time')})" data-i="save"></button></div>
-        <label><input id="autostart" type="checkbox" onchange="saveSet({autostart: this.checked})"> <span data-i="autostart"></span></label>
+        <div class="adv"><label><input id="autostart" type="checkbox" onchange="saveSet({autostart: this.checked})"> <span data-i="autostart"></span></label>
         <label data-i="keep_days"></label>
-        <div class="row" style="margin:0"><input id="keep_days" type="number" min="1" max="365" style="width:90px"><button onclick="saveSet({keep_days: v('keep_days')})" data-i="save"></button></div>
+        <div class="row" style="margin:0"><input id="keep_days" type="number" min="1" max="365" style="width:90px"><button onclick="saveSet({keep_days: v('keep_days')})" data-i="save"></button></div></div>
       </div>
       <div class="panel">
         <h2 data-i="tg_h"></h2>
@@ -211,11 +231,11 @@
       <div class="panel">
         <h2 data-i="app_h"></h2>
         <p id="appinfo"></p>
-        <div id="changes" class="mut"></div>
-        <label><input id="auto_update" type="checkbox" onchange="saveSet({auto_update: this.checked})"> <span data-i="auto_update"></span></label>
+        <div id="changes" class="mut adv"></div>
+        <label class="adv"><input id="auto_update" type="checkbox" onchange="saveSet({auto_update: this.checked})"> <span data-i="auto_update"></span></label>
         <div class="row"><button onclick="checkUpdate()" data-i="upd_check"></button><span class="dim" id="updinfo"></span></div>
         <div class="row">
-          <button onclick="post('/api/driver/remove', t('driver_q'))" data-i="driver_rm"></button>
+          <button class="adv" onclick="post('/api/driver/remove', t('driver_q'))" data-i="driver_rm"></button>
           <button class="danger" onclick="quitApp()" data-i="quit"></button>
         </div>
       </div>
@@ -349,7 +369,11 @@ const EXTRA = {
   scan_q:'Before you scan:\n\n1. Unlock the iPhone (screen on, home Wi-Fi).\n2. When it asks, type its passcode to allow the backup.\n\nWithout this the scan cannot run.',
   unlock_hint:'🔓 For every scan the iPhone must be unlocked, and its passcode typed when it asks (iOS rule).', none_yet:'No alerts. 🎉',
   ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet', bad_h:'What counts as a bad message', bad_p:'Pick a level per topic. Notice = shows only together with another hit. Alert = shows in Alerts and on Telegram. Urgent = red alert. The word rules and the AI both follow this list.',
-  bad_reset:'Back to defaults', bad_reset_q:'Set every topic back to its default level?', bad_changed:'changed', lv: { off:'Off', low:'Notice', medium:'Alert', high:'Urgent' }, night_warn:'⚠ At this hour nobody will type the passcode, so the check-in will be skipped. Pick a time the kid is home and awake.', stopped:'Kids Guard is stopped', stopped_p:'You can close this tab. Open KidsGuard.exe to start it again.',
+  bad_reset:'Back to defaults', bad_reset_q:'Set every topic back to its default level?', bad_changed:'changed', lv: { off:'Off', low:'Notice', medium:'Alert', high:'Urgent' }, mode_h:'View', m_simple:'Simple', m_adv:'Advanced', mode_p:'Simple shows what a parent needs. Advanced adds word lists, AI model, charts, driver and more.',
+  w_me_p:'{kid} wrote to {chat}', w_me_g:'{kid} wrote in the group {chat}', w_p:'{who} wrote to {kid}', w_g:'{who} wrote in the group {chat}',
+  src: { rule:'🔤 Word rule', ai:'🤖 AI', both:'🔤🤖 Word rule + AI' }, why_kw:'Matched: {k}', why_ai:'AI: {r}',
+  ai_disagree:'AI thought it was OK ({r}), but urgent alerts always come through.', ago_now:'just now', in_group:'group', in_private:'private chat',
+  night_warn:'⚠ At this hour nobody will type the passcode, so the check-in will be skipped. Pick a time the kid is home and awake.', stopped:'Kids Guard is stopped', stopped_p:'You can close this tab. Open KidsGuard.exe to start it again.',
  },
  he: { tabs: { overview:'סקירה' }, recent:'התראות אחרונות', see_all:'הכול',
   kpi_alerts:'התראות · 7 ימים', kpi_high:'התראות אדומות · 7 ימים', kpi_msgs:'הודעות נבדקו · 7 ימים', kpi_next:'הבדיקה הבאה',
@@ -366,7 +390,11 @@ const EXTRA = {
   scan_q:'לפני הסריקה:\n\n1. פתחו את נעילת האייפון (מסך דלוק, Wi-Fi של הבית).\n2. כשהוא מבקש, הקלידו את הקוד כדי לאשר את הגיבוי.\n\nבלי זה הסריקה לא יכולה לרוץ.',
   unlock_hint:'🔓 בכל סריקה האייפון צריך להיות פתוח, ולהקליד את הקוד כשהוא מבקש (חוק של iOS).', none_yet:'אין התראות. 🎉',
   ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים', bad_h:'מה נחשב הודעה רעה', bad_p:'בחרו רמה לכל נושא. לידיעה = מופיע רק יחד עם ממצא נוסף. התראה = מופיע בהתראות ובטלגרם. דחוף = התראה אדומה. כללי המילים וה-AI פועלים לפי הרשימה הזו.',
-  bad_reset:'חזרה לברירת המחדל', bad_reset_q:'להחזיר את כל הנושאים לרמת ברירת המחדל?', bad_changed:'שונה', lv: { off:'כבוי', low:'לידיעה', medium:'התראה', high:'דחוף' }, night_warn:'⚠ בשעה כזו אף אחד לא יקליד את הקוד, והבדיקה תדולג. בחרו שעה שהילד/ה בבית וער/ה.', stopped:'Kids Guard נעצר', stopped_p:'אפשר לסגור את הלשונית. פתחו את KidsGuard.exe כדי להפעיל שוב.',
+  bad_reset:'חזרה לברירת המחדל', bad_reset_q:'להחזיר את כל הנושאים לרמת ברירת המחדל?', bad_changed:'שונה', lv: { off:'כבוי', low:'לידיעה', medium:'התראה', high:'דחוף' }, mode_h:'תצוגה', m_simple:'פשוטה', m_adv:'מתקדמת', mode_p:'פשוטה מציגה את מה שהורה צריך. מתקדמת מוסיפה רשימות מילים, מודל AI, גרפים, דרייבר ועוד.',
+  w_me_p:'{kid} כתב/ה אל {chat}', w_me_g:'{kid} כתב/ה בקבוצה {chat}', w_p:'{who} כתב/ה אל {kid}', w_g:'{who} כתב/ה בקבוצה {chat}',
+  src: { rule:'🔤 כלל מילים', ai:'🤖 AI', both:'🔤🤖 כלל מילים + AI' }, why_kw:'זוהה: {k}', why_ai:'AI: {r}',
+  ai_disagree:'ה-AI חשב שזה בסדר ({r}), אבל התראות דחופות תמיד עוברות.', ago_now:'עכשיו', in_group:'קבוצה', in_private:'שיחה פרטית',
+  night_warn:'⚠ בשעה כזו אף אחד לא יקליד את הקוד, והבדיקה תדולג. בחרו שעה שהילד/ה בבית וער/ה.', stopped:'Kids Guard נעצר', stopped_p:'אפשר לסגור את הלשונית. פתחו את KidsGuard.exe כדי להפעיל שוב.',
  },
 };
 function merge(a, b) { for (const [k, x] of Object.entries(b)) a[k] = (x && typeof x === 'object' && !Array.isArray(x)) ? merge(a[k] || {}, x) : x; return a; }
@@ -379,7 +407,12 @@ function t(k, vars) { const g = (o) => k.split('.').reduce((x, y) => x?.[y], o);
 const loc = () => L === 'he' ? 'he-IL' : undefined;
 const when = (ms) => ms ? new Date(ms).toLocaleString(loc(), { dateStyle:'short', timeStyle:'short' }) : t('never');
 const dur = (s) => s >= 90 ? Math.round(s / 60) + (L === 'he' ? ' דק׳' : ' min') : Math.max(1, Math.round(s)) + (L === 'he' ? ' שנ׳' : ' s');
-const TABS = [['overview','◧'],['alerts','⚑'],['log','☰'],['phones','📱'],['rules','✎'],['settings','⚙']];
+const ALL_TABS = [['overview','◧'],['alerts','⚑'],['log','☰'],['phones','📱'],['rules','✎'],['settings','⚙']];
+let MODE = localStorage.kgMode || 'simple', TABS = ALL_TABS;
+function setMode(m) { MODE = localStorage.kgMode = m; document.body.classList.toggle('simple', m === 'simple');
+  TABS = m === 'simple' ? ALL_TABS.filter(([x]) => x !== 'rules') : ALL_TABS;
+  $('m-simple').className = m === 'simple' ? 'on off' : ''; $('m-adv').className = m === 'simple' ? '' : 'on off';
+  if (m === 'simple' && curTab === 'rules') tab('settings'); else drawNav(); }
 function applyLang() {
   document.documentElement.lang = L; document.documentElement.dir = L === 'he' ? 'rtl' : 'ltr'; $('lang').value = L;
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
@@ -403,7 +436,7 @@ async function post(u, confirmText, body) {
 }
 function tab(x) {
   curTab = x;
-  for (const [s] of TABS) { const el = $('v-' + s); if (el) el.hidden = !(s === x || (s === 'alerts' && x === 'log')); }
+  for (const [s] of ALL_TABS) { const el = $('v-' + s); if (el) el.hidden = !(s === x || (s === 'alerts' && x === 'log')); }
   drawNav();
   if (x === 'alerts' || x === 'log' || x === 'overview') loadEvents(); if (x === 'rules') loadRules(); if (x === 'settings') fillSettings();
 }
@@ -426,18 +459,37 @@ function evText(e) {
 }
 const sevPill = (e) => { const k = e.kind === 'alert' ? e.severity : e.kind; const ic = { high:'●', medium:'●', low:'●', summary:'✓', error:'✗', info:'i', checkin:'🔔' }[k] || '';
   return `<span class="sev ${esc(k)}">${ic} ${esc(t('sev.' + k))}</span>`; };
+function ago(ms) { if (!ms) return ''; const d = (ms - Date.now()) / 1000, a = Math.abs(d);
+  if (a < 60) return t('ago_now'); const rtf = new Intl.RelativeTimeFormat(L, { numeric:'auto' });
+  if (a < 3600) return rtf.format(Math.round(d / 60), 'minute'); if (a < 86400) return rtf.format(Math.round(d / 3600), 'hour');
+  if (a < 7 * 86400) return rtf.format(Math.round(d / 86400), 'day'); return when(ms); }
+const B = (x) => '<bdi>' + esc(x) + '</bdi>';
+function srcOf(e) { if (e.source) return e.source; const kw = (e.categories || []).some(c => c.kw); return e.ai ? (kw ? 'both' : 'ai') : 'rule'; }
+function alertCard(e, withActions) {
+  const src = srcOf(e), kws = (e.categories || []).filter(c => c.kw).map(c => '“' + esc(c.kw) + '”').join(', ');
+  const kid = e.kid || '', who = e.who || t('someone');
+  const line = e.fromMe ? t(e.isGroup ? 'w_me_g' : 'w_me_p', { kid: B(kid), chat: B(e.chat) }) : t(e.isGroup ? 'w_g' : 'w_p', { who: B(who), kid: B(kid), chat: B(e.chat) });
+  const why = [kws && src !== 'ai' ? t('why_kw', { k: kws }) : '', e.ai && src !== 'rule' ? t('why_ai', { r: esc(e.ai) }) : '',
+    e.ai && src === 'rule' ? t('ai_disagree', { r: esc(e.ai) }) : ''].filter(Boolean).join('<br>');
+  return `<div class="ac ${esc(e.severity)} ${e.dismissed ? 'gone' : ''}">
+    <div class="ac-top"><span class="sev ${esc(e.severity)}">● ${esc(t('lv.' + e.severity))}</span><b>${evTitle(e)}</b><span class="src">${esc(t('src.' + src))}</span>
+      <span class="dim end" title="${esc(when(e.sentAt || e.at))}">${esc(ago(e.sentAt || e.at))}</span></div>
+    <div class="ac-who">${line}</div>
+    <q>${esc(e.text)}</q>
+    <div class="ac-foot"><span class="ac-why">${why}${e.dismissed ? `<br>${t('dismissed_at')} ${when(e.dismissed)}` : ''}</span>
+      ${withActions && !e.dismissed ? `<button class="ghost end" onclick="post('/api/events/${e.id}/dismiss')">✓ ${esc(t('dismiss'))}</button>` : ''}</div>
+  </div>`;
+}
+function lineItem(e) {
+  const ic = { summary:'✓', error:'✗', checkin:'🔔', info:'i' }[e.kind] || '•', cls = e.kind === 'error' ? 'bad' : e.kind === 'summary' ? 'ok' : 'mut';
+  return `<div class="li"><span class="${cls}">${ic}</span><span><b>${evTitle(e)}</b> <span class="mut">${evText(e)}</span></span><span class="when" title="${esc(when(e.at))}">${esc(ago(e.at))}</span></div>`;
+}
 function eventsTable(evs, withActions) {
-  if (!evs.length) return `<div class="empty" style="border:0">${esc(t(curTab === 'overview' ? 'none_yet' : 'empty_feed'))}</div>`;
-  return `<table class="t"><thead><tr><th>${t('col_time')}</th><th>${t('col_kid')}</th><th>${t('col_sev')}</th><th>${t('col_what')}</th><th>${t('col_msg')}</th><th></th></tr></thead><tbody>` +
-    evs.map(e => `<tr class="${e.dismissed ? 'gone' : ''}">
-      <td class="dim" style="white-space:nowrap">${when(e.sentAt || e.at)}</td>
-      <td><b>${esc(e.kid || '')}</b></td>
-      <td>${sevPill(e)}</td>
-      <td>${evTitle(e)}${e.kind === 'alert' ? `<div class="dim"><bdi>${esc(e.chat)}</bdi> · ${t(e.isGroup ? 'group' : 'private')}</div>` : ''}</td>
-      <td class="msg">${e.kind === 'alert' ? `<span class="dim">${t('wrote', { who: '<bdi>' + esc(e.fromMe ? e.kid : (e.who || t('someone'))) + '</bdi>' })}</span><q>${esc(e.text)}</q>
-          <div class="dim">${(e.categories||[]).filter(c => c.kw).map(c => '"' + esc(c.kw) + '"').join(', ')}${e.ai ? ' · AI: ' + esc(e.ai) : ''}</div>`
-        : `<span class="mut">${evText(e)}</span>`}${e.dismissed ? `<div class="dim">${t('dismissed_at')} ${when(e.dismissed)}</div>` : ''}</td>
-      <td>${withActions && !e.dismissed ? `<button class="ghost" onclick="post('/api/events/${e.id}/dismiss')">${esc(t('dismiss'))}</button>` : ''}</td></tr>`).join('') + '</tbody></table>';
+  if (!evs.length) return `<div class="empty">${esc(t(curTab === 'overview' ? 'none_yet' : 'empty_feed'))}</div>`;
+  let out = '', lines = '';
+  const flush = () => { if (lines) { out += `<div class="panel" style="padding:2px 0">${lines}</div>`; lines = ''; } };
+  for (const e of evs) { if (e.kind === 'alert') { flush(); out += alertCard(e, withActions); } else lines += lineItem(e); }
+  flush(); return `<div class="alist">${out}</div>`;
 }
 async function loadEvents() {
   if (curTab === 'overview') {
@@ -446,7 +498,9 @@ async function loadEvents() {
   }
   if (curTab !== 'alerts' && curTab !== 'log') return;
   const log = curTab === 'log';
-  const q = new URLSearchParams({ limit: 400, ...(v('f-phone') && {phone: v('f-phone')}), ...(v('f-kind') && {kind: v('f-kind')}), ...(log && {log: 1}) });
+  $('f-kind').hidden = !log;
+  const kind = log ? v('f-kind') : 'alert';
+  const q = new URLSearchParams({ limit: 400, ...(v('f-phone') && {phone: v('f-phone')}), ...(kind && {kind}), ...(log && {log: 1}) });
   const j = await (await fetch('/api/events?' + q)).json();
   $('keep').textContent = t(log ? 'keep_log' : 'keep', { n: j.keepDays });
   $('clearbtn').hidden = log;
@@ -499,6 +553,7 @@ function fillSettings() {
   if (!S) return; const s = S.settings;
   if (!TOPICS.length) loadTopics();
   document.querySelectorAll('input[name=engine]').forEach(r => { r.checked = r.value === s.engine; r.parentElement.classList.toggle('on', r.checked); r.onchange = () => saveSet({ engine: r.value }); });
+  $('aibox').hidden = s.engine === 'rules';
   $('ai_provider').value = s.ai_provider; $('ai_model').value = s.ai_model; $('ai_model').placeholder = t('model_def', { m: S.ai_default_model[s.ai_provider] });
   $('ai_key').value = s.ai_key; $('telegram_token').value = s.telegram_token;
   $('scan_time').value = s.scan_time; $('autostart').checked = s.autostart; $('auto_update').checked = s.auto_update; $('keep_days').value = s.keep_days;
@@ -573,10 +628,9 @@ function kidPanel(p) {
   return `<div class="panel">${kidHead(p)}
     <div class="stats3"><div><b>${sum(al.slice(-7))}</b><span>${t('s_alerts')}</span></div><div><b>${sum(ms.slice(-7))}</b><span>${t('s_msgs')}</span></div><div><b style="font-size:13px;padding-top:4px">${when(p.last_scan * 1000)}</b><span>${t('last_scan')}</span></div></div>
     ${p.state === 'scan' && p.progress ? scanBox(p, j) : lastLine(p)}
-    ${st ? barChart(days, al, 'var(--series-1)', t('ch_alerts') + ' · ' + t('d14'), (d, x) => `${shortDay(d)}: ${x}`) : ''}
-    ${st ? barChart(days, ms, 'var(--series-3)', t('ch_msgs'), (d, x) => `${shortDay(d)}: ${x}`) : ''}
+    <div class="adv">${st ? barChart(days, al, 'var(--series-1)', t('ch_alerts') + ' · ' + t('d14'), (d, x) => `${shortDay(d)}: ${x}`) : ''}
+    ${st ? barChart(days, ms, 'var(--series-3)', t('ch_msgs'), (d, x) => `${shortDay(d)}: ${x}`) : ''}</div>
     <div class="row"><button class="main" onclick="post('/api/phones/${p.id}/scan', t('scan_q'))" ${p.busy ? 'disabled' : ''}>${t('scan_now')}</button><button class="ghost" onclick="tab('phones')">${t('tabs.phones')} →</button></div>
-    <div class="dim" style="margin-top:8px">${esc(t('unlock_hint'))}</div>
   </div>`;
 }
 function kpis() {
@@ -633,7 +687,7 @@ async function quitApp() {
   document.body.innerHTML = `<div style="margin:auto;text-align:center;padding:40px"><div style="font-size:40px">🛡️</div><h2>${esc(t('stopped'))}</h2><p class="mut">${esc(t('stopped_p'))}</p></div>`;
 }
 async function loadStats() { ST = await (await fetch('/api/stats?days=14')).json(); if (S) render(); }
-applyLang(); tab('overview'); refresh().then(loadStats); setInterval(refresh, 2000); setInterval(() => { loadEvents(); loadStats(); }, 15000);
+setMode(MODE); applyLang(); tab('overview'); refresh().then(loadStats); setInterval(refresh, 2000); setInterval(() => { loadEvents(); loadStats(); }, 15000);
 </script>
 </body>
 </html>
