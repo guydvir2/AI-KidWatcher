@@ -1,0 +1,21 @@
+name: Windows probe exe
+on:
+  push:
+    paths: ["windows/**", "ios/kg_ios.py", "ios/requirements.txt", ".github/workflows/windows-probe.yml"]
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r ios/requirements.txt pyinstaller==6.22.3
+      - run: pyinstaller --onefile --console --name KidsGuardProbe --paths ios --collect-all pymobiledevice3 --collect-all iphone_backup_decrypt windows/kg_probe.py
+      - name: Self test (offline)
+        run: dist\KidsGuardProbe.exe --selftest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: KidsGuardProbe
+          path: dist/KidsGuardProbe.exe
+          retention-days: 30
