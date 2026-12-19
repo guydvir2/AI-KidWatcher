@@ -3,20 +3,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config } from './config.js';
-import { loadRules } from './rules.js';
+import { loadRules, describeRules, editCustom } from './rules.js';
+import { listEvents, clearEvents, notify } from './events.js';
 import { telegram } from './notify.js';
 import { WhatsAppLink } from './whatsapp-link.js';
 import { IphoneSource } from './iphone.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const rulesPaths = [path.join(config.dataDir, 'rules.yml'), path.join(root, 'rules.yml')];
-let rules = loadRules(rulesPaths);
+const customPath = path.join(config.dataDir, 'rules-custom.json');
+fs.mkdirSync(config.dataDir, { recursive: true });
+let rules = loadRules(rulesPaths, customPath);
 console.log(`rules: ${rules.path} (${rules.rules.cats.length} categories)`);
 const getRules = () => rules.rules;
 
 if (!config.kids.length && !config.iphones.length) console.warn('Nothing to watch: set IPHONES and/or KIDS in the stack.');
-if (!config.telegram.token) console.warn('TELEGRAM_BOT_TOKEN not set: alerts only go to the container log.');
+if (!config.telegram.token) console.log('Telegram not set: alerts show on the web page only.');
 if (config.logMessages) console.warn('LOG_MESSAGES=true: full message log is ON.');
 
 const sessions = config.kids.map((k) => new WhatsAppLink(k, getRules));
@@ -32,6 +35,15 @@ function authed(req) {
   const [, b64] = h.split(' ');
   const [, pass] = Buffer.from(b64 || '', 'base64').toString().split(':');
   return pass === config.authPass;
+}
+
+function readBody(req, max = 64 * 1024) {
+  return new Promise((resolve, reject) => {
+    let b = '';
+    req.on('data', (d) => { b += d; if (b.length > max) { reject(new Error('too large')); req.destroy(); } });
+    req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch { reject(new Error('bad JSON')); } });
+    req.on('error', reject);
+  });
 }
 
 const json = (res, code, obj) => { res.writeHead(code, { 'content-type': 'application/json' }); res.end(JSON.stringify(obj)); };
@@ -58,12 +70,33 @@ http.createServer(async (req, res) => {
       iphones: iphones.map((p) => p.status()),
     });
   }
+  if (req.method === 'GET' && url.pathname === '/api/events') {
+    const limit = Math.min(500, Number(url.searchParams.get('limit') || 200));
+    return json(res, 200, { events: listEvents({ limit, kid: url.searchParams.get('kid'), kind: url.searchParams.get('kind') }),
+      keepDays: config.events.keepDays });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/events/clear') {
+    clearEvents();
+    return json(res, 200, { ok: true });
+  }
   if (req.method === 'POST' && url.pathname === '/api/test-alert') {
-    const ok = await telegram('🔔 Kids Guard test alert. Telegram works.');
-    return json(res, ok ? 200 : 502, { ok });
+    const r = await notify({ kind: 'info', title: '🔔 Kids Guard test alert', text: 'This is how an alert looks.' },
+      '🔔 Kids Guard test alert. Telegram works.');
+    return json(res, 200, { ok: true, telegram: r.telegram });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/rules') {
+    return json(res, 200, { file: rules.path, ...describeRules(rules.doc, rules.custom),
+      engine: config.gemini.enabled && config.gemini.apiKey ? 'rules+ai' : 'rules' });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/rules/edit') {
+    try {
+      editCustom(customPath, rules.doc, await readBody(req));
+      rules = loadRules(rulesPaths, customPath);
+      return json(res, 200, { ok: true });
+    } catch (e) { return json(res, 400, { ok: false, error: e.message }); }
   }
   if (req.method === 'POST' && url.pathname === '/api/reload-rules') {
-    try { rules = loadRules(rulesPaths); return json(res, 200, { ok: true, path: rules.path }); }
+    try { rules = loadRules(rulesPaths, customPath); return json(res, 200, { ok: true, path: rules.path }); }
     catch (e) { return json(res, 400, { ok: false, error: e.message }); }
   }
   const ip = url.pathname.match(/^\/api\/iphones\/([a-z0-9_-]+)\/(pair|scan)$/);

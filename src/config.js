@@ -43,6 +43,11 @@ export const config = {
     token: process.env.TELEGRAM_BOT_TOKEN || '',
     chatId: process.env.TELEGRAM_CHAT_ID || '',
   },
+  // Page feed (alerts, scan summaries). Kept on the data volume, trimmed by age and count.
+  events: {
+    keepDays: Number(process.env.EVENTS_KEEP_DAYS || 30),
+    max: Number(process.env.EVENTS_MAX || 1000),
+  },
   includeGroups: bool(process.env.INCLUDE_GROUPS, true),
   snippetChars: Number(process.env.SNIPPET_CHARS || 160),
   cooldownMin: Number(process.env.ALERT_COOLDOWN_MIN || 10),

@@ -11,7 +11,7 @@ import makeWASocket, {
   normalizeMessageContent, useMultiFileAuthState,
 } from 'baileys';
 import { config } from './config.js';
-import { telegram } from './notify.js';
+import { notify } from './events.js';
 import { Processor } from './processor.js';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'warn' });
@@ -88,14 +88,14 @@ export class WhatsAppLink {
       this.retry = 0;
       this.me = jidNormalizedUser(this.sock.user?.id || '');
       console.log(`[${this.kid.id}] connected as ${this.me}`);
-      if (first) telegram(`✅ ${this.kid.name}: WhatsApp linked. Alerts are on.`);
+      if (first) notify({ kind: 'info', kid: this.kid, title: `✅ ${this.kid.name}: WhatsApp linked`, text: 'Alerts are on.' });
     }
     if (connection === 'close') {
       const code = lastDisconnect?.error?.output?.statusCode;
       if (code === DisconnectReason.loggedOut) {
         this.state = 'logged_out';
         console.log(`[${this.kid.id}] logged out`);
-        telegram(`⚠️ ${this.kid.name}: WhatsApp link dropped (unlinked, or phone offline ~14 days). Re-scan: ${config.publicUrl}`);
+        notify({ kind: 'error', kid: this.kid, title: `⚠️ ${this.kid.name}: WhatsApp link dropped`, text: 'Unlinked, or phone offline ~14 days. Scan the QR again.' }, `⚠️ ${this.kid.name}: WhatsApp link dropped (unlinked, or phone offline ~14 days). Re-scan: ${config.publicUrl}`);
         fs.rmSync(this.authDir, { recursive: true, force: true });
         fs.mkdirSync(this.authDir, { recursive: true });
         setTimeout(() => this.start(), 2000);

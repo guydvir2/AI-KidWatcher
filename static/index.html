@@ -24,6 +24,25 @@
   button:hover { background:#34436a; } button:disabled { opacity:.5; cursor:default; } button.danger { color:var(--bad); }
   footer { padding:0 22px 22px; } footer p { margin:6px 0; }
   .empty { padding:22px; color:var(--mut); }
+  nav { display:flex; gap:6px; padding:0 22px 14px; }
+  nav button { background:transparent; border:1px solid #2a3654; } nav button.on { background:#2a3654; }
+  section { padding:0 22px 22px; } section h3 { margin:6px 0 10px; font-size:16px; display:flex; align-items:center; gap:10px; }
+  .feed { display:flex; flex-direction:column; gap:8px; }
+  .ev { background:var(--card); border-radius:12px; padding:12px 14px; border-left:4px solid #2a3654; }
+  .ev.high { border-left-color:var(--bad); } .ev.medium { border-left-color:var(--warn); } .ev.low { border-left-color:#e6d34c; }
+  .ev.summary { border-left-color:#4ea1ff; } .ev.error { border-left-color:var(--bad); } .ev.info { border-left-color:var(--ok); }
+  .ev .t { font-weight:600; } .ev .q { margin:6px 0 2px; padding:6px 10px; background:#0f1420; border-radius:8px; white-space:pre-wrap; }
+  .ev .meta { color:var(--mut); font-size:12px; margin-top:4px; }
+  .filters { display:flex; gap:6px; flex-wrap:wrap; margin-left:auto; font-weight:400; }
+  select, input { background:#0f1420; color:#e8edf7; border:1px solid #2a3654; border-radius:8px; padding:6px 9px; font:inherit; font-size:13px; }
+  .cat { background:var(--card); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .cat h4 { margin:0 0 8px; font-size:15px; display:flex; gap:8px; align-items:center; }
+  .sev { font-size:11px; padding:2px 8px; border-radius:99px; font-weight:400; }
+  .sev.high { background:#4a1d1d; color:var(--bad); } .sev.medium { background:#4a3a1d; color:var(--warn); } .sev.low { background:#45421d; color:#e6d34c; }
+  .kw { display:inline-block; font-size:12px; padding:3px 9px; border-radius:99px; background:#24304a; margin:0 6px 6px 0; }
+  .kw.mine { background:#1d3a4a; color:#9fd3ff; } .kw.mine b { cursor:pointer; margin-left:6px; color:var(--mut); }
+  .help { background:var(--card); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .help p { margin:4px 0; }
 </style>
 </head>
 <body>
@@ -31,13 +50,47 @@
   <h1>🛡️ Kids Guard</h1>
   <div class="chips" id="chips"></div>
   <button onclick="post('/api/test-alert')">Send test alert</button>
-  <button onclick="post('/api/reload-rules')">Reload rules</button>
 </header>
+<nav><button id="t-home" class="on" onclick="tab('home')">Overview</button><button id="t-rules" onclick="tab('rules')">Rules</button></nav>
+<div id="home">
 <main id="kids"></main>
+<section>
+  <h3>Alerts &amp; summaries
+    <span class="filters">
+      <select id="f-kid" onchange="loadEvents()"><option value="">Everyone</option></select>
+      <select id="f-kind" onchange="loadEvents()"><option value="">All</option><option value="alert">Alerts</option><option value="summary">Scan summaries</option><option value="error">Problems</option></select>
+      <button class="danger" onclick="clearFeed()">Clear</button>
+    </span>
+  </h3>
+  <div class="feed" id="feed"></div>
+  <p class="mut" id="keep"></p>
+</section>
+</div>
+<div id="rules" hidden>
+<section>
+  <div class="help">
+    <p><b>How alerts are decided.</b> Every message, sent or received, in groups and private chats, is checked against the words below.</p>
+    <p><span class="sev high">high</span> or <span class="sev medium">medium</span>: alert. <span class="sev low">low</span>: alert only together with another hit, for example a <b>new contact</b> (a private chat from someone never seen before) asking for a password.</p>
+    <p id="engine" class="mut"></p>
+    <p class="mut">Grey words are built in. <span class="kw mine">Blue</span> words are yours. Add your own below; they work from the next message.</p>
+  </div>
+  <div id="cats"></div>
+  <div class="cat">
+    <h4>Add your own category</h4>
+    <div class="row">
+      <input id="nc-label" placeholder="Name, e.g. Gambling">
+      <select id="nc-sev"><option value="high">high</option><option value="medium" selected>medium</option><option value="low">low</option></select>
+      <input id="nc-kw" placeholder="Words, comma separated" style="flex:1;min-width:200px">
+      <button onclick="addCat()">Add</button>
+    </div>
+  </div>
+  <div class="row"><button onclick="post('/api/reload-rules')">Reload rules file</button></div>
+</section>
+</div>
 <footer class="mut">
   <p>iPhone: paired once over USB, then backed up over Wi-Fi every night (WhatsApp files only). The backup is deleted after the check.</p>
   <p>WhatsApp link: WhatsApp → Settings → Linked devices → Link a device, scan the code. Not available on parent-managed accounts.</p>
-  <p>Read-only: nothing is sent to WhatsApp. Alerts go to Telegram only.</p>
+  <p>Read-only: nothing is sent to WhatsApp. Alerts show on this page. Telegram is an optional copy.</p>
 </footer>
 <script>
 const LABEL = { starting:'Starting…', qr:'Waiting for QR scan', connected:'Connected', reconnecting:'Reconnecting…', logged_out:'Link dropped',
@@ -45,15 +98,69 @@ const LABEL = { starting:'Starting…', qr:'Waiting for QR scan', connected:'Con
 const when = (t) => t ? new Date(t).toLocaleString([], { dateStyle:'short', timeStyle:'short' }) : 'never';
 const ago = (t) => { if (!t) return 'no messages yet'; const m = Math.round((Date.now()-t)/60000); return m < 1 ? 'last message just now' : m < 60 ? `last message ${m} min ago` : `last message ${Math.round(m/60)} h ago`; };
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-async function post(u, confirmText) {
+async function post(u, confirmText, body, quiet) {
   if (confirmText && !confirm(confirmText)) return;
-  const r = await fetch(u, { method:'POST' }); const j = await r.json().catch(()=>({}));
-  if (!j.ok) alert('Failed: ' + (j.error || r.status)); else if (!j.started) alert('Done'); refresh();
+  const r = await fetch(u, { method:'POST', headers: body ? {'content-type':'application/json'} : {}, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(()=>({}));
+  if (!j.ok) alert('Failed: ' + (j.error || r.status)); else if (!j.started && !quiet) alert('Done');
+  refresh(); loadEvents(); return j;
+}
+function tab(t) {
+  for (const x of ['home','rules']) { document.getElementById(x).hidden = x !== t; document.getElementById('t-'+x).classList.toggle('on', x === t); }
+  if (t === 'rules') loadRules();
+}
+const KIND = { alert:'', summary:'Scan summary', error:'Problem', info:'Info' };
+async function loadEvents() {
+  const kid = document.getElementById('f-kid').value, kind = document.getElementById('f-kind').value;
+  const q = new URLSearchParams({ limit: 200, ...(kid && {kid}), ...(kind && {kind}) });
+  const j = await (await fetch('/api/events?' + q)).json();
+  document.getElementById('keep').textContent = `Kept for ${j.keepDays} days on the server, then deleted.`;
+  const el = document.getElementById('feed');
+  if (!j.events.length) { el.innerHTML = '<div class="empty">Nothing yet. Alerts and nightly scan summaries will show here.</div>'; return; }
+  el.innerHTML = j.events.map(e => `
+    <div class="ev ${e.kind === 'alert' ? esc(e.severity) : e.kind}">
+      <div class="t">${e.kind === 'alert' ? (e.severity === 'high' ? '🔴 ' : e.severity === 'medium' ? '🟠 ' : '🟡 ') : ''}${esc(e.title)}</div>
+      ${e.kind === 'alert' ? `<div class="mut">${esc(e.chat)}${e.isGroup ? ' (group)' : ' (private)'} · ${e.fromMe ? esc(e.kid?.name) + ' wrote' : esc(e.who) + ' wrote'}</div>
+        <div class="q">${esc(e.text)}</div>
+        <div class="meta">Matched: ${(e.categories||[]).map(c => esc(c.label) + (c.kw ? ' ("' + esc(c.kw) + '")' : '')).join(', ')}${e.ai ? ' · AI: ' + esc(e.ai) : ''}</div>`
+      : e.text ? `<div class="mut">${esc(e.text)}</div>` : ''}
+      <div class="meta">${KIND[e.kind] ? KIND[e.kind] + ' · ' : ''}${e.sentAt ? 'sent ' + when(e.sentAt) + ' · ' : ''}${when(e.at)}</div>
+    </div>`).join('');
+}
+async function clearFeed() { await post('/api/events/clear', 'Delete all alerts and summaries from this page?', null, true); }
+async function loadRules() {
+  const j = await (await fetch('/api/rules')).json();
+  document.getElementById('engine').textContent = j.engine === 'rules+ai'
+    ? 'Engine: word rules + AI second opinion (Gemini). Only flagged messages, with up to 5 earlier lines, are sent to Google. High alerts always go through.'
+    : 'Engine: word rules only. Nothing leaves your network. (An AI second opinion can be turned on with GEMINI_ENABLED.)';
+  document.getElementById('cats').innerHTML = j.categories.map(c => `
+    <div class="cat">
+      <h4>${esc(c.label)} <span class="sev ${esc(c.severity)}">${esc(c.severity)}</span>
+        ${c.custom ? `<span class="tag">yours</span><button class="danger" onclick='editRule({action:"remove_category",category:${JSON.stringify(c.id)}},"Remove this category?")'>Remove</button>` : ''}</h4>
+      <div>${c.keywords.map(k => k.custom
+        ? `<span class="kw mine">${esc(k.kw)}<b title="remove" onclick='editRule({action:"remove_keyword",category:${JSON.stringify(c.id)},keyword:${JSON.stringify(k.kw)}})'>×</b></span>`
+        : `<span class="kw">${esc(k.kw)}</span>`).join('') || '<span class="mut">No words yet.</span>'}</div>
+      <div class="row"><input id="kw-${esc(c.id)}" placeholder="Add a word or phrase" onkeydown="if(event.key==='Enter')addKw('${esc(c.id)}')"><button onclick="addKw('${esc(c.id)}')">Add</button></div>
+    </div>`).join('');
+}
+async function editRule(op, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  const r = await fetch('/api/rules/edit', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify(op) });
+  const j = await r.json().catch(()=>({})); if (!j.ok) alert('Failed: ' + (j.error || r.status)); loadRules();
+}
+function addKw(id) { const el = document.getElementById('kw-' + id); if (el.value.trim()) editRule({ action:'add_keyword', category:id, keyword: el.value }); }
+function addCat() {
+  const label = document.getElementById('nc-label').value, severity = document.getElementById('nc-sev').value;
+  const keywords = document.getElementById('nc-kw').value.split(',').map(x => x.trim()).filter(Boolean);
+  editRule({ action:'add_category', label, severity, keywords });
+  document.getElementById('nc-label').value = ''; document.getElementById('nc-kw').value = '';
 }
 async function refresh() {
   const s = await (await fetch('/api/status')).json();
   const chip = (on, t) => `<span class="${on?'on':'off'}">${t} ${on?'on':'off'}</span>`;
   document.getElementById('chips').innerHTML = chip(s.telegram,'Telegram') + chip(s.gemini,'AI check') + chip(s.logMessages,'Full log') + `<span>v${esc(s.version)}</span>`;
+  const fk = document.getElementById('f-kid'), people = [...s.iphones, ...s.kids];
+  if (fk.options.length !== people.length + 1) fk.innerHTML = '<option value="">Everyone</option>' + people.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
   const el = document.getElementById('kids');
   if (!s.kids.length && !s.iphones.length) { el.innerHTML = '<div class="empty">Nothing configured. Set IPHONES="guy:Guy:192.168.30.50" in the Portainer stack.</div>'; return; }
   el.innerHTML = s.iphones.map(p => `
@@ -78,7 +185,7 @@ async function refresh() {
         <button class="danger" onclick="post('/api/kids/${k.id}/unlink','Unlink ${esc(k.name)}? You will need to scan again.')">Unlink</button>` : ''}
     </div>`).join('');
 }
-refresh(); setInterval(refresh, 4000);
+refresh(); loadEvents(); setInterval(refresh, 4000); setInterval(loadEvents, 15000);
 </script>
 </body>
 </html>
