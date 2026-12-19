@@ -23,11 +23,15 @@ jobs:
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
           Move-Item "$env:RUNNER_TEMP\libusb-win32-bin-1.4.0.2" windows\libusb-win32
           (Get-AuthenticodeSignature windows\libusb-win32\bin\libusb0.cat).Status
-      - run: pyinstaller --onefile --console --name KidsGuardProbe --paths ios --paths windows --collect-all pymobiledevice3 --collect-all iphone_backup_decrypt --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
+      - run: pyinstaller --onedir --console --name KidsGuardProbe --paths ios --paths windows --collect-all pymobiledevice3 --collect-all iphone_backup_decrypt --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
       - name: Self test (offline)
-        run: dist\KidsGuardProbe.exe --selftest
+        run: dist\KidsGuardProbe\KidsGuardProbe.exe --selftest
+      - name: Add launcher that keeps the window open even after a hard crash
+        shell: pwsh
+        run: |
+          Set-Content dist\KidsGuardProbe\START-HERE.cmd "@echo off`r`ncd /d %~dp0`r`nKidsGuardProbe.exe`r`necho.`r`necho Finished. The log is probe-report.txt in this folder.`r`npause" -Encoding ascii
       - uses: actions/upload-artifact@v4
         with:
           name: KidsGuardProbe
-          path: dist/KidsGuardProbe.exe
+          path: dist/KidsGuardProbe/
           retention-days: 30

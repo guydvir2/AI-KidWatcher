@@ -59,7 +59,12 @@ class UsbTransport:
                                "the cable plugged in and the phone unlocked?")
         self.dev = d = devs[0]
         self.pid = d.idProduct
+        log.info("found %04x:%04x, %d configuration(s)", d.idVendor, d.idProduct, d.bNumConfigurations)
         self.serial = self._serial(d)
+        log.info("serial read (%d chars)", len(self.serial))
+        for c in d:
+            log.info("config %d: %s", c.bConfigurationValue,
+                     [(i.bInterfaceNumber, i.bInterfaceClass, i.bInterfaceSubClass, i.bInterfaceProtocol) for i in c])
         cfg = self._find_mux_config(config_value)
         if cfg is None:
             raise RuntimeError("The iPhone has no USB configuration with the multiplexor interface")
@@ -76,11 +81,14 @@ class UsbTransport:
         intf = next(i for i in cfg if (i.bInterfaceClass, i.bInterfaceSubClass, i.bInterfaceProtocol)
                     == (IF_CLASS, IF_SUBCLASS, IF_PROTO))
         self.intf = intf.bInterfaceNumber
+        log.info("claiming interface %d", self.intf)
         self.util.claim_interface(d, self.intf)
         eps = list(intf)
         self.ep_in = next(e for e in eps if self.util.endpoint_direction(e.bEndpointAddress) == self.util.ENDPOINT_IN)
         self.ep_out = next(e for e in eps if self.util.endpoint_direction(e.bEndpointAddress) == self.util.ENDPOINT_OUT)
         self.max_packet = self.ep_out.wMaxPacketSize or 512
+        log.info("endpoints in=0x%02x out=0x%02x max_packet=%d", self.ep_in.bEndpointAddress,
+                 self.ep_out.bEndpointAddress, self.max_packet)
         self._wlock = threading.Lock()
 
     @staticmethod
@@ -212,6 +220,7 @@ class MuxDevice:
 
     def start(self, timeout=10):
         self.reader.start()
+        log.info("sending mux version request")
         self.send_packet(PROTO_VERSION, struct.pack(">III", 2, 0, 0))
         if not self.active.wait(timeout):
             raise RuntimeError("iPhone did not answer the multiplexor handshake (is it unlocked?)")

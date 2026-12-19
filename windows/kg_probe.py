@@ -34,6 +34,7 @@ REPORT = HERE / "probe-report.txt"
 STATE = APP / "probe-state.json"
 PAIR_DIR = APP / "pair"
 
+print("Kids Guard probe starting…", flush=True)
 RES = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 TOOLS = APP / "tools"
 MUX_PORT = 27116
@@ -43,18 +44,50 @@ import kg_ios  # noqa: E402  (shared WhatsApp reader)
 import kgmux  # noqa: E402
 
 lines = []
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+_logf = None
+
+
+def open_log():
+    """Everything goes to probe-report.txt as it happens, so a crash still leaves the log."""
+    global _logf
+    import faulthandler
+    import logging
+    import threading
+    _logf = open(REPORT, "a", encoding="utf-8", buffering=1)
+    _logf.write(f"\n===== Kids Guard probe {time.strftime('%Y-%m-%d %H:%M:%S')}  "
+                f"Windows {platform.version()}  Python {platform.python_version()} =====\n")
+    faulthandler.enable(file=_logf, all_threads=True)  # native crashes (e.g. in the USB driver DLL)
+    h = logging.StreamHandler(_logf)
+    h.setFormatter(logging.Formatter("  [%(name)s] %(message)s"))
+    logging.basicConfig(level=logging.DEBUG, handlers=[h])
+    for noisy in ("asyncio", "zeroconf", "urllib3", "charset_normalizer"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+    def thread_hook(a):
+        say(f"THREAD CRASH in {a.thread.name}: {a.exc_type.__name__}: {a.exc_value}")
+        _logf.write("".join(traceback.format_exception(a.exc_type, a.exc_value, a.exc_traceback)))
+    threading.excepthook = thread_hook
 
 
 def say(msg=""):
-    print(msg, flush=True)
+    try:
+        print(msg, flush=True)
+    except Exception:
+        pass
     lines.append(msg)
+    if _logf:
+        _logf.write(f"{time.strftime('%H:%M:%S')} {msg}\n")
 
 
 def save_report():
-    head = [f"Kids Guard probe report  {time.strftime('%Y-%m-%d %H:%M')}",
-            f"Windows {platform.version()}  Python {platform.python_version()}", ""]
-    REPORT.write_text("\n".join(head + lines) + "\n", encoding="utf-8")
-    say(f"\nReport saved: {REPORT}")
+    if _logf:
+        _logf.flush()
+    say(f"Report: {REPORT}")
 
 
 def state():
@@ -305,23 +338,36 @@ def main():
     if "--selftest" in sys.argv:
         selftest()
         return
+    open_log()
     steps = {"1": step_check, "2": step_driver_install, "3": step_pair, "4": step_scan, "5": step_driver_remove}
     while True:
         print(MENU)
         choice = input("Choose 1-6: ").strip()
         if choice == "6" or choice == "":
             save_report()
-            input("Press Enter to close.")
             return
         if choice not in steps:
             continue
+        t0 = time.time()
         try:
             asyncio.run(steps[choice]())
-        except Exception as e:
+        except BaseException as e:  # keep the menu alive whatever happens
             say(f"FAILED: {type(e).__name__}: {e}")
-            lines.append(traceback.format_exc())
+            if _logf:
+                _logf.write(traceback.format_exc())
+        say(f"(step took {time.time() - t0:.0f} s)")
         save_report()
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except BaseException as e:
+        say(f"CRASH: {type(e).__name__}: {e}")
+        if _logf:
+            _logf.write(traceback.format_exc())
+    if "--selftest" not in sys.argv:
+        try:
+            input("Press Enter to close.")
+        except BaseException:
+            pass
