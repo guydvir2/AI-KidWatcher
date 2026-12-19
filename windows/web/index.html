@@ -5,166 +5,208 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kids Guard</title>
 <style>
-  :root { color-scheme: dark; --bg:#0f1420; --card:#182033; --line:#2a3654; --mut:#8a97b3; --ok:#3ecf8e; --warn:#f5a524; --bad:#f25f5c; --blue:#4ea1ff; }
+  :root { color-scheme: dark;
+    --bg:#0b0f17; --side:#0f1522; --card:#141b2b; --card2:#182133; --line:#232d42; --line2:#2c3852;
+    --text:#e6ebf5; --mut:#8b96ad; --dim:#5f6a82;
+    --series-1:#338ced; --series-3:#00a888;
+    --good:#3ecf8e; --warn:#f5a524; --bad:#f25f5c; --low:#e6d34c; --accent:#3b82f6; }
   * { box-sizing:border-box; }
-  body { margin:0; font:15px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:#e8edf7; }
-  header { padding:18px 22px 10px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  h1 { font-size:21px; margin:0; flex:1; }
-  .chip { font-size:12px; padding:3px 10px; border-radius:99px; background:#24304a; color:var(--mut); }
-  .chip.on { background:#1d4a38; color:var(--ok); }
-  nav { display:flex; gap:6px; padding:0 22px 14px; flex-wrap:wrap; }
-  nav button { background:transparent; border:1px solid var(--line); } nav button.on { background:var(--line); }
-  section { padding:0 22px 22px; max-width:1100px; }
-  h3 { margin:6px 0 10px; font-size:16px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(310px,1fr)); gap:14px; align-items:start; }
-  .card { background:var(--card); border-radius:14px; padding:16px; }
-  .card h2 { margin:0 0 4px; font-size:18px; display:flex; align-items:center; gap:8px; }
-  .dot { width:10px; height:10px; border-radius:50%; background:var(--ok); flex:none; } .dot.scan { background:var(--blue); } .dot.bad { background:var(--bad); }
-  .tag { font-size:11px; padding:2px 8px; border-radius:99px; background:#24304a; color:var(--mut); margin-inline-start:auto; font-weight:400; }
-  .mut { color:var(--mut); font-size:13px; } .bad { color:var(--bad); } .ok { color:var(--ok); }
-  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  html, body { height:100%; }
+  body { margin:0; font:14px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--text); display:flex; }
+  aside { width:220px; flex:none; background:var(--side); border-inline-end:1px solid var(--line); display:flex; flex-direction:column; padding:18px 12px; position:sticky; top:0; height:100vh; }
+  .brand { display:flex; align-items:center; gap:10px; font-weight:700; font-size:17px; padding:0 8px 18px; }
+  .brand .logo { width:30px; height:30px; border-radius:8px; background:linear-gradient(135deg,#3b82f6,#00a888); display:grid; place-items:center; font-size:16px; }
+  .brand small { display:block; font-weight:400; color:var(--dim); font-size:11px; }
+  .nav button { display:flex; width:100%; align-items:center; gap:10px; background:none; border:0; color:var(--mut); padding:9px 10px; border-radius:8px; font:inherit; cursor:pointer; text-align:start; }
+  .nav button:hover { background:var(--card); color:var(--text); }
+  .nav button.on { background:var(--card2); color:var(--text); box-shadow:inset 3px 0 0 var(--accent); }
+  [dir=rtl] .nav button.on { box-shadow:inset -3px 0 0 var(--accent); }
+  .nav .ic { width:18px; text-align:center; opacity:.9; }
+  .nav .badge { margin-inline-start:auto; background:var(--bad); color:#fff; font-size:11px; border-radius:99px; padding:0 7px; }
+  .side-foot { margin-top:auto; display:grid; gap:8px; padding:0 6px; font-size:12px; color:var(--dim); }
+  .side-foot select { width:100%; }
+  main { flex:1; min-width:0; padding:22px 26px 40px; }
+  .top { display:flex; align-items:center; gap:12px; margin-bottom:18px; flex-wrap:wrap; }
+  .top h1 { margin:0; font-size:20px; font-weight:600; flex:1; }
+  .pill { font-size:12px; padding:4px 10px; border-radius:99px; background:var(--card2); color:var(--mut); border:1px solid var(--line); }
+  .pill.on { color:var(--good); border-color:#1f4d3a; background:#12261f; }
+  .kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:16px; }
+  .kpi { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .kpi .l { color:var(--mut); font-size:12px; text-transform:uppercase; letter-spacing:.04em; }
+  .kpi .v { font-size:28px; font-weight:650; margin-top:4px; font-variant-numeric:tabular-nums; }
+  .kpi .s { color:var(--dim); font-size:12px; }
+  .kpi .v.bad { color:var(--bad); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:14px; align-items:start; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .panel h2 { margin:0; font-size:15px; font-weight:600; display:flex; align-items:center; gap:8px; }
+  .panel h3 { margin:0 0 10px; font-size:13px; font-weight:600; color:var(--mut); text-transform:uppercase; letter-spacing:.04em; display:flex; align-items:center; gap:10px; }
+  .sect { margin-top:18px; }
+  .avatar { width:34px; height:34px; border-radius:50%; background:#24324d; display:grid; place-items:center; font-weight:700; color:#cfe0ff; flex:none; }
+  .status { font-size:12px; display:inline-flex; align-items:center; gap:6px; padding:2px 9px; border-radius:99px; background:var(--card2); border:1px solid var(--line); margin-inline-start:auto; font-weight:400; }
+  .status i { width:8px; height:8px; border-radius:50%; background:var(--good); display:inline-block; }
+  .status.scan i { background:var(--series-1); } .status.bad i { background:var(--bad); } .status.wait i { background:var(--warn); }
+  .mut { color:var(--mut); font-size:13px; } .dim { color:var(--dim); font-size:12px; } .bad { color:var(--bad); } .ok { color:var(--good); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; align-items:center; }
   .end { margin-inline-start:auto; }
-  button { background:#2a3654; color:#e8edf7; border:0; border-radius:8px; padding:7px 13px; cursor:pointer; font:inherit; font-size:13px; }
-  button:hover { background:#34436a; } button:disabled { opacity:.5; cursor:default; } button.danger { color:var(--bad); }
-  button.main { background:#2563eb; } button.main:hover { background:#1d4fd8; } button.link { background:none; color:var(--blue); padding:2px 4px; }
-  select, input { background:#0f1420; color:#e8edf7; border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; font-size:13px; }
-  label { display:block; margin:10px 0 4px; font-size:13px; color:var(--mut); }
-  .empty { padding:22px; color:var(--mut); background:var(--card); border-radius:12px; }
-  .feed { display:flex; flex-direction:column; gap:8px; }
-  .ev { background:var(--card); border-radius:12px; padding:12px 14px; border-inline-start:4px solid var(--line); position:relative; }
-  .ev.high { border-inline-start-color:var(--bad); } .ev.medium { border-inline-start-color:var(--warn); } .ev.low { border-inline-start-color:#e6d34c; }
-  .ev.summary { border-inline-start-color:var(--blue); } .ev.error { border-inline-start-color:var(--bad); } .ev.info { border-inline-start-color:var(--ok); }
-  .ev.gone { opacity:.55; }
-  .ev .t { font-weight:600; padding-inline-end:90px; } .ev .q { margin:6px 0 2px; padding:7px 10px; background:#0f1420; border-radius:8px; white-space:pre-wrap; unicode-bidi:plaintext; }
-  .ev .meta { color:var(--mut); font-size:12px; margin-top:4px; }
-  .ev .x { position:absolute; inset-inline-end:10px; top:10px; }
-  .cat { background:var(--card); border-radius:12px; padding:14px; margin-bottom:12px; }
-  .cat h4 { margin:0 0 8px; font-size:15px; display:flex; gap:8px; align-items:center; }
-  .sev { font-size:11px; padding:2px 8px; border-radius:99px; font-weight:400; }
-  .sev.high { background:#4a1d1d; color:var(--bad); } .sev.medium { background:#4a3a1d; color:var(--warn); } .sev.low { background:#45421d; color:#e6d34c; }
-  .kw { display:inline-block; font-size:12px; padding:3px 9px; border-radius:99px; background:#24304a; margin:0 0 6px 6px; unicode-bidi:plaintext; }
-  .kw.mine { background:#1d3a4a; color:#9fd3ff; } .kw.mine b { cursor:pointer; margin-inline-start:6px; color:var(--mut); }
-  .help { background:var(--card); border-radius:12px; padding:14px; margin-bottom:14px; } .help p { margin:4px 0; }
-  .bar { height:10px; background:#0f1420; border-radius:99px; overflow:hidden; margin:8px 0 4px; }
-  .bar > div { height:100%; background:linear-gradient(90deg,#2563eb,#4ea1ff); border-radius:99px; transition:width .6s; }
-  .scanbox { background:#101a30; border:1px solid #23406e; border-radius:12px; padding:10px 12px; margin:10px 0; }
-  .scanbox b { font-size:14px; }
-  details summary { cursor:pointer; color:var(--mut); font-size:12px; margin-top:6px; }
+  .stats3 { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin:12px 0 4px; }
+  .stats3 div { background:var(--card2); border-radius:8px; padding:8px 10px; } .stats3 b { display:block; font-size:18px; font-variant-numeric:tabular-nums; } .stats3 span { color:var(--dim); font-size:11px; }
+  button { background:#222c42; color:var(--text); border:1px solid var(--line2); border-radius:8px; padding:6px 12px; cursor:pointer; font:inherit; font-size:13px; }
+  button:hover { background:#2a3653; } button:disabled { opacity:.45; cursor:default; } button.danger { color:var(--bad); }
+  button.main { background:var(--accent); border-color:var(--accent); } button.main:hover { background:#2f6fe0; }
+  button.ghost { background:none; border-color:transparent; color:var(--mut); } button.ghost:hover { color:var(--text); background:var(--card2); }
+  select, input { background:#0d1320; color:var(--text); border:1px solid var(--line2); border-radius:8px; padding:6px 10px; font:inherit; font-size:13px; }
+  label { display:block; margin:10px 0 4px; font-size:12px; color:var(--mut); }
+  .empty { padding:22px; color:var(--mut); background:var(--card); border:1px dashed var(--line2); border-radius:12px; text-align:center; }
+  /* charts */
+  .chart { position:relative; margin-top:10px; }
+  .chart .ttl { font-size:11px; color:var(--dim); display:flex; justify-content:space-between; }
+  .chart svg { display:block; width:100%; height:70px; overflow:visible; }
+  .chart .ax { font-size:10px; color:var(--dim); display:flex; justify-content:space-between; margin-top:2px; }
+  [dir=rtl] .chart svg { transform:scaleX(-1); }
+  .chart .nodata { height:70px; display:grid; place-items:center; color:var(--dim); font-size:12px; border-bottom:1px solid #2c3852; }
+  .tip { position:fixed; pointer-events:none; background:#0d1320; border:1px solid var(--line2); border-radius:8px; padding:6px 9px; font-size:12px; z-index:9; box-shadow:0 6px 20px #0008; display:none; white-space:nowrap; }
+  /* tables */
+  table.t { width:100%; border-collapse:collapse; }
+  table.t th { text-align:start; font-size:11px; font-weight:600; color:var(--dim); text-transform:uppercase; letter-spacing:.04em; padding:8px 10px; border-bottom:1px solid var(--line); }
+  table.t td { padding:9px 10px; border-bottom:1px solid #1b2336; vertical-align:top; }
+  table.t tr:hover td { background:#161e30; }
+  table.t tr.gone td { opacity:.5; }
+  .msg { unicode-bidi:plaintext; max-width:460px; } .msg q { quotes:none; display:block; background:#0d1320; border-radius:6px; padding:5px 8px; margin-top:4px; white-space:pre-wrap; }
+  .sev { font-size:11px; padding:2px 8px; border-radius:99px; white-space:nowrap; display:inline-flex; gap:5px; align-items:center; }
+  .sev.high { background:#3a1717; color:var(--bad); } .sev.medium { background:#3a2c14; color:var(--warn); } .sev.low { background:#36331a; color:var(--low); }
+  .sev.summary { background:#14273f; color:#8cc0ff; } .sev.error { background:#3a1717; color:var(--bad); } .sev.info, .sev.checkin { background:#12261f; color:var(--good); }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+  /* rules */
+  .cat { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .cat h4 { margin:0 0 8px; font-size:14px; display:flex; gap:8px; align-items:center; }
+  .kw { display:inline-block; font-size:12px; padding:3px 9px; border-radius:99px; background:#1e2840; margin:0 0 6px 6px; unicode-bidi:plaintext; }
+  .kw.mine { background:#15324a; color:#9fd3ff; } .kw.mine b { cursor:pointer; margin-inline-start:6px; color:var(--mut); }
+  .tag { font-size:11px; padding:1px 7px; border-radius:99px; background:#1e2840; color:var(--mut); font-weight:400; }
+  .help p { margin:4px 0; }
+  /* scan */
+  .bar { height:8px; background:#0d1320; border-radius:99px; overflow:hidden; margin:8px 0 4px; }
+  .bar > div { height:100%; background:var(--series-1); border-radius:99px; transition:width .6s; }
+  .scanbox { background:#0f1a2e; border:1px solid #20406e; border-radius:10px; padding:10px 12px; margin-top:12px; }
+  details summary { cursor:pointer; color:var(--mut); font-size:12px; margin-top:8px; }
   details pre { margin:6px 0 0; max-height:200px; overflow:auto; font:12px/1.4 Consolas, monospace; color:#b9c6e0; white-space:pre-wrap; direction:ltr; text-align:left; }
-  table.hist { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; }
-  table.hist td { padding:3px 4px; border-top:1px solid #222c44; }
-  .job { background:#101a30; border:1px solid #23406e; border-radius:12px; padding:10px 14px; margin:0 22px 14px; max-width:1056px; }
-  .eng { display:grid; gap:8px; } .eng label { display:flex; gap:10px; align-items:flex-start; background:#0f1420; border:1px solid var(--line); border-radius:10px; padding:10px; margin:0; color:#e8edf7; cursor:pointer; }
-  .eng label.on { border-color:#2563eb; } .eng input { margin-top:3px; } .eng small { display:block; color:var(--mut); }
-  dialog { background:var(--card); color:#e8edf7; border:1px solid var(--line); border-radius:14px; padding:20px; width:min(470px, 92vw); }
-  dialog::backdrop { background:#0008; } ol { padding-inline-start:20px; margin:8px 0; } ol li { margin:4px 0; }
-  .banner { background:#1d3a4a; border-radius:12px; padding:10px 14px; margin:0 22px 14px; max-width:1056px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-  .banner.up { background:#1d4a38; }
+  table.hist { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; } table.hist td { padding:4px; border-top:1px solid #1d263a; }
+  .banner { border-radius:12px; padding:12px 16px; margin-bottom:14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; border:1px solid var(--line2); background:var(--card2); }
+  .banner.warn { background:#2a2110; border-color:#5a4316; } .banner.up { background:#12261f; border-color:#1f4d3a; }
+  .banner b { font-size:14px; }
+  .eng { display:grid; gap:8px; } .eng label { display:flex; gap:10px; align-items:flex-start; background:#0d1320; border:1px solid var(--line2); border-radius:10px; padding:10px; margin:0; color:var(--text); cursor:pointer; font-size:13px; }
+  .eng label.on { border-color:var(--accent); } .eng input { margin-top:3px; } .eng small { display:block; color:var(--mut); }
+  dialog { background:var(--card); color:var(--text); border:1px solid var(--line2); border-radius:14px; padding:22px; width:min(480px, 92vw); }
+  dialog::backdrop { background:#000a; } ol { padding-inline-start:20px; margin:8px 0; } ol li { margin:5px 0; }
+  .view[hidden] { display:none !important; }
+  @media (max-width: 900px) { aside { width:64px; } .brand span, .nav .lbl, .side-foot { display:none; } .kpis { grid-template-columns:repeat(2,1fr); } }
 </style>
 </head>
 <body>
-<header>
-  <h1>🛡️ Kids Guard</h1>
-  <span id="chips"></span>
-  <select id="lang" onchange="setLang(this.value)"><option value="en">English</option><option value="he">עברית</option></select>
-</header>
-<div id="upd"></div>
-<nav id="nav"></nav>
-<div id="job" class="job" hidden></div>
-<div id="probe"></div>
+<aside>
+  <div class="brand"><div class="logo">🛡️</div><span>Kids Guard<small id="ver"></small></span></div>
+  <div class="nav" id="nav"></div>
+  <div class="side-foot">
+    <select id="lang" onchange="setLang(this.value)"><option value="en">English</option><option value="he">עברית</option></select>
+    <span id="sideinfo"></span>
+  </div>
+</aside>
+<main>
+  <div class="top"><h1 id="title"></h1><span id="chips"></span></div>
+  <div id="upd"></div>
+  <div id="checkin"></div>
+  <div id="job"></div>
+  <div id="probe"></div>
 
-<div id="alerts">
-<section>
-  <h3><span data-i="feed_title"></span>
-    <span class="row end" style="margin-top:0">
+  <div class="view" id="v-overview">
+    <div class="kpis" id="kpis"></div>
+    <div class="grid" id="kidpanels"></div>
+    <div class="panel sect"><h3><span data-i="recent"></span><button class="ghost end" onclick="tab('alerts')" data-i="see_all"></button></h3><div id="recent"></div></div>
+  </div>
+
+  <div class="view" id="v-alerts" hidden>
+    <div class="filters">
       <select id="f-phone" onchange="loadEvents()"></select>
       <select id="f-kind" onchange="loadEvents()"></select>
-      <button class="danger" onclick="clearFeed()" data-i="clear"></button>
-    </span>
-  </h3>
-  <div class="feed" id="feed"></div>
-  <p class="mut" id="keep"></p>
-</section>
-</div>
+      <span class="dim" id="keep"></span>
+      <button class="danger end" id="clearbtn" onclick="clearFeed()" data-i="clear"></button>
+    </div>
+    <div class="panel" style="padding:4px 6px" id="feed"></div>
+  </div>
 
-<div id="phones" hidden>
-<section>
-  <h3><span data-i="phones_title"></span> <button class="main" onclick="addDlg.showModal()" data-i="add_phone"></button>
-    <button onclick="post('/api/scan-all')" data-i="scan_all"></button></h3>
-  <div class="grid" id="cards"></div>
-  <p class="mut" id="next"></p>
-</section>
-</div>
+  <div class="view" id="v-phones" hidden>
+    <div class="row" style="margin:0 0 14px"><button class="main" onclick="addDlg.showModal()" data-i="add_phone"></button><button onclick="post('/api/scan-all')" data-i="scan_all"></button><span class="dim end" id="next"></span></div>
+    <div class="grid" id="cards"></div>
+  </div>
 
-<div id="rules" hidden>
-<section>
-  <div class="help">
-    <p><b data-i="rules_h"></b> <span data-i="rules_p1"></span></p>
-    <p><span class="sev high">high</span> / <span class="sev medium">medium</span>: <span data-i="rules_p2"></span> <span class="sev low">low</span>: <span data-i="rules_p3"></span></p>
-    <p id="engine" class="mut"></p>
-    <p class="mut" data-i="rules_p4"></p>
-  </div>
-  <div id="cats"></div>
-  <div class="cat">
-    <h4 data-i="add_cat"></h4>
-    <div class="row">
-      <input id="nc-label" data-ph="cat_name">
-      <select id="nc-sev"><option value="high">high</option><option value="medium" selected>medium</option><option value="low">low</option></select>
-      <input id="nc-kw" data-ph="cat_words" style="flex:1;min-width:200px">
-      <button onclick="addCat()" data-i="add"></button>
+  <div class="view" id="v-rules" hidden>
+    <div class="panel help" style="margin-bottom:14px">
+      <p><b data-i="rules_h"></b> <span data-i="rules_p1"></span></p>
+      <p><span class="sev high">high</span> / <span class="sev medium">medium</span>: <span data-i="rules_p2"></span> <span class="sev low">low</span>: <span data-i="rules_p3"></span></p>
+      <p id="engine" class="mut"></p>
+      <p class="mut" data-i="rules_p4"></p>
+    </div>
+    <div id="cats"></div>
+    <div class="cat">
+      <h4 data-i="add_cat"></h4>
+      <div class="row">
+        <input id="nc-label" data-ph="cat_name">
+        <select id="nc-sev"><option value="high">high</option><option value="medium" selected>medium</option><option value="low">low</option></select>
+        <input id="nc-kw" data-ph="cat_words" style="flex:1;min-width:200px">
+        <button onclick="addCat()" data-i="add"></button>
+      </div>
     </div>
   </div>
-</section>
-</div>
 
-<div id="settings" hidden>
-<section class="grid">
-  <div class="card">
-    <h2 data-i="eng_h"></h2>
-    <div class="eng">
-      <label><input type="radio" name="engine" value="rules"><span><b data-i="eng_rules"></b><small data-i="eng_rules_d"></small></span></label>
-      <label><input type="radio" name="engine" value="rules+ai"><span><b data-i="eng_mix"></b><small data-i="eng_mix_d"></small></span></label>
-      <label><input type="radio" name="engine" value="ai"><span><b data-i="eng_ai"></b><small data-i="eng_ai_d"></small></span></label>
+  <div class="view" id="v-settings" hidden>
+    <div class="grid">
+      <div class="panel">
+        <h2 data-i="eng_h"></h2>
+        <div class="eng" style="margin-top:10px">
+          <label><input type="radio" name="engine" value="rules"><span><b data-i="eng_rules"></b><small data-i="eng_rules_d"></small></span></label>
+          <label><input type="radio" name="engine" value="rules+ai"><span><b data-i="eng_mix"></b><small data-i="eng_mix_d"></small></span></label>
+          <label><input type="radio" name="engine" value="ai"><span><b data-i="eng_ai"></b><small data-i="eng_ai_d"></small></span></label>
+        </div>
+        <label>AI</label>
+        <div class="row" style="margin:0">
+          <select id="ai_provider"><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="openai">OpenAI ChatGPT</option></select>
+          <input id="ai_model" style="width:170px">
+        </div>
+        <label data-i="api_key"></label>
+        <input id="ai_key" type="password" style="width:100%">
+        <p class="dim" id="keyhelp"></p>
+        <div class="row"><button class="main" onclick="saveAi()" data-i="save"></button><button onclick="post('/api/ai/test')" data-i="test_key"></button></div>
+      </div>
+      <div class="panel">
+        <h2 data-i="night_h"></h2>
+        <p class="mut" data-i="night_p"></p>
+        <div class="row"><input id="scan_time" type="time"><button class="main" onclick="saveSet({scan_time: v('scan_time')})" data-i="save"></button></div>
+        <label><input id="autostart" type="checkbox" onchange="saveSet({autostart: this.checked})"> <span data-i="autostart"></span></label>
+        <label data-i="keep_days"></label>
+        <div class="row" style="margin:0"><input id="keep_days" type="number" min="1" max="365" style="width:90px"><button onclick="saveSet({keep_days: v('keep_days')})" data-i="save"></button></div>
+      </div>
+      <div class="panel">
+        <h2 data-i="tg_h"></h2>
+        <p class="mut" data-i="tg_p"></p>
+        <input id="telegram_token" type="password" data-ph="tg_token" style="width:100%">
+        <div class="row"><button class="main" onclick="saveSet({telegram_token: v('telegram_token')})" data-i="save"></button>
+          <button onclick="findChat()" data-i="tg_find"></button><button onclick="post('/api/telegram/test')" data-i="tg_test"></button></div>
+        <p class="dim" id="tgchat"></p>
+      </div>
+      <div class="panel">
+        <h2 data-i="app_h"></h2>
+        <p id="appinfo"></p>
+        <div id="changes" class="mut"></div>
+        <label><input id="auto_update" type="checkbox" onchange="saveSet({auto_update: this.checked})"> <span data-i="auto_update"></span></label>
+        <div class="row"><button onclick="checkUpdate()" data-i="upd_check"></button><span class="dim" id="updinfo"></span></div>
+        <div class="row">
+          <button onclick="post('/api/driver/remove', t('driver_q'))" data-i="driver_rm"></button>
+          <button class="danger" onclick="post('/api/quit', t('quit_q'))" data-i="quit"></button>
+        </div>
+      </div>
     </div>
-    <label>AI</label>
-    <div class="row" style="margin:0">
-      <select id="ai_provider"><option value="gemini">Google Gemini</option><option value="claude">Anthropic Claude</option><option value="openai">OpenAI ChatGPT</option></select>
-      <input id="ai_model" style="width:170px">
-    </div>
-    <label data-i="api_key"></label>
-    <input id="ai_key" type="password" style="width:100%">
-    <p class="mut" id="keyhelp"></p>
-    <div class="row"><button class="main" onclick="saveAi()" data-i="save"></button><button onclick="post('/api/ai/test')" data-i="test_key"></button></div>
   </div>
-  <div class="card">
-    <h2 data-i="night_h"></h2>
-    <p class="mut" data-i="night_p"></p>
-    <div class="row"><input id="scan_time" type="time"><button class="main" onclick="saveSet({scan_time: v('scan_time')})" data-i="save"></button></div>
-    <label><input id="autostart" type="checkbox" onchange="saveSet({autostart: this.checked})"> <span data-i="autostart"></span></label>
-    <label data-i="keep_days"></label>
-    <div class="row" style="margin:0"><input id="keep_days" type="number" min="1" max="365" style="width:90px"><button onclick="saveSet({keep_days: v('keep_days')})" data-i="save"></button></div>
-  </div>
-  <div class="card">
-    <h2 data-i="tg_h"></h2>
-    <p class="mut" data-i="tg_p"></p>
-    <input id="telegram_token" type="password" data-ph="tg_token" style="width:100%">
-    <div class="row"><button class="main" onclick="saveSet({telegram_token: v('telegram_token')})" data-i="save"></button>
-      <button onclick="findChat()" data-i="tg_find"></button><button onclick="post('/api/telegram/test')" data-i="tg_test"></button></div>
-    <p class="mut" id="tgchat"></p>
-  </div>
-  <div class="card">
-    <h2 data-i="app_h"></h2>
-    <p id="appinfo"></p>
-    <div id="changes" class="mut"></div>
-    <label><input id="auto_update" type="checkbox" onchange="saveSet({auto_update: this.checked})"> <span data-i="auto_update"></span></label>
-    <div class="row"><button onclick="checkUpdate()" data-i="upd_check"></button><span class="mut" id="updinfo"></span></div>
-    <div class="row">
-      <button onclick="post('/api/driver/remove', t('driver_q'))" data-i="driver_rm"></button>
-      <button class="danger" onclick="post('/api/quit', t('quit_q'))" data-i="quit"></button>
-    </div>
-  </div>
-</section>
-</div>
+</main>
+<div class="tip" id="tip"></div>
 
 <dialog id="addDlg">
   <h2 style="margin-top:0" data-i="add_h"></h2>
@@ -179,7 +221,7 @@
   <label data-i="kid_name"></label><input id="ed-kid" style="width:100%">
   <label data-i="ed_pw"></label>
   <div class="row" style="margin:0"><input id="ed-pw" type="password" data-ph="ed_pw_ph" style="flex:1"><button onclick="showPw()" data-i="show"></button></div>
-  <p class="mut" data-i="ed_pw_note"></p>
+  <p class="dim" data-i="ed_pw_note"></p>
   <div class="row" style="justify-content:flex-end"><button onclick="editDlg.close()" data-i="cancel"></button><button class="main" onclick="saveEdit()" data-i="save"></button></div>
 </dialog>
 
@@ -274,22 +316,62 @@ const I18N = {
   scanning:'סורק את האייפון של {kid}', chip_tg:'טלגרם', on:'פועל', off:'כבוי', eng_chip: { rules:'כללי מילים', 'rules+ai':'כללים + AI', ai:'AI' },
  },
 };
+
+const EXTRA = {
+ en: { tabs: { overview:'Overview' }, recent:'Recent alerts', see_all:'See all',
+  kpi_alerts:'Alerts · 7 days', kpi_high:'Red alerts · 7 days', kpi_msgs:'Messages checked · 7 days', kpi_next:'Next check-in',
+  kpi_scans:'{n} scans', kpi_failed:'{n} failed', kpi_none:'none', kpi_kids:'{n} phones',
+  ch_alerts:'Alerts per day', ch_msgs:'Messages checked per day', d14:'14 days', today:'today',
+  col_time:'Time', col_kid:'Kid', col_sev:'Level', col_what:'What', col_chat:'Chat', col_msg:'Message',
+  sev: { high:'High', medium:'Medium', low:'Low', summary:'Scan', error:'Problem', info:'Info', checkin:'Check-in' },
+  st_ok:'OK', st_scan:'Scanning', st_wait:'Waiting for passcode', st_bad:'Last scan failed', st_new:'Not scanned yet',
+  waiting:"🔔 Waiting for {kid}'s iPhone: unlock it and type its passcode when it asks.", waiting_nf:"🔔 Waiting for {kid}'s iPhone to be on the home Wi-Fi.",
+  min_left:'{n} min left', checkin_title:'Check-in time',
+  stage: { waiting_locked:'Waiting: unlock the iPhone and type its passcode', waiting_not_found:'Waiting for the iPhone on home Wi-Fi' },
+  code: { skipped_locked:'Check-in skipped: nobody typed the passcode.', skipped_not_found:'Check-in skipped: the iPhone was not home.' },
+  night_h:'Daily check-in', night_p:'At this time the app beeps you (PC + Telegram): unlock the kid\'s iPhone and type its passcode. iOS asks for it before every backup. Then the scan runs over Wi-Fi.',
+  scan_q:'Scan now? The iPhone will ask for its passcode.', none_yet:'No alerts. 🎉',
+  ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet',
+ },
+ he: { tabs: { overview:'סקירה' }, recent:'התראות אחרונות', see_all:'הכול',
+  kpi_alerts:'התראות · 7 ימים', kpi_high:'התראות אדומות · 7 ימים', kpi_msgs:'הודעות נבדקו · 7 ימים', kpi_next:'הבדיקה הבאה',
+  kpi_scans:'{n} סריקות', kpi_failed:'{n} נכשלו', kpi_none:'אין', kpi_kids:'{n} טלפונים',
+  ch_alerts:'התראות ביום', ch_msgs:'הודעות שנבדקו ביום', d14:'14 ימים', today:'היום',
+  col_time:'זמן', col_kid:'ילד/ה', col_sev:'רמה', col_what:'מה', col_chat:'שיחה', col_msg:'הודעה',
+  sev: { high:'גבוהה', medium:'בינונית', low:'נמוכה', summary:'סריקה', error:'תקלה', info:'מידע', checkin:'בדיקה' },
+  st_ok:'תקין', st_scan:'סורק', st_wait:'מחכה לקוד', st_bad:'הסריקה האחרונה נכשלה', st_new:'עוד לא נסרק',
+  waiting:'🔔 מחכה לאייפון של {kid}: פתחו אותו והקלידו את הקוד כשהוא מבקש.', waiting_nf:'🔔 מחכה שהאייפון של {kid} יתחבר ל-Wi-Fi של הבית.',
+  min_left:'נותרו {n} דק׳', checkin_title:'זמן בדיקה',
+  stage: { waiting_locked:'מחכה: פתחו את האייפון והקלידו את הקוד', waiting_not_found:'מחכה לאייפון ב-Wi-Fi של הבית' },
+  code: { skipped_locked:'הבדיקה דולגה: לא הוקלד קוד.', skipped_not_found:'הבדיקה דולגה: האייפון לא היה בבית.' },
+  night_h:'בדיקה יומית', night_p:'בשעה הזו האפליקציה מצפצפת לכם (במחשב ובטלגרם): פתחו את האייפון של הילד/ה והקלידו את הקוד. iOS מבקש אותו לפני כל גיבוי. אחר כך הסריקה רצה ב-Wi-Fi.',
+  scan_q:'לסרוק עכשיו? האייפון יבקש את הקוד.', none_yet:'אין התראות. 🎉',
+  ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים',
+ },
+};
+function merge(a, b) { for (const [k, x] of Object.entries(b)) a[k] = (x && typeof x === 'object' && !Array.isArray(x)) ? merge(a[k] || {}, x) : x; return a; }
+merge(I18N, EXTRA);
 const $ = (id) => document.getElementById(id), v = (id) => $(id).value;
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let L = localStorage.kgLang || 'en', S = null, curTab = 'alerts', editId = null;
-function t(k, vars) { let s = k.split('.').reduce((o, x) => o?.[x], I18N[L]) ?? k.split('.').reduce((o, x) => o?.[x], I18N.en) ?? k;
-  for (const [a, b] of Object.entries(vars || {})) s = s.replaceAll('{' + a + '}', b); return s; }
+let L = localStorage.kgLang || 'en', S = null, ST = null, curTab = 'overview', editId = null, beeped = new Set();
+function t(k, vars) { const g = (o) => k.split('.').reduce((x, y) => x?.[y], o); let s = g(I18N[L]) ?? g(I18N.en) ?? k;
+  for (const [a, b] of Object.entries(vars || {})) s = String(s).replaceAll('{' + a + '}', b); return s; }
 const loc = () => L === 'he' ? 'he-IL' : undefined;
 const when = (ms) => ms ? new Date(ms).toLocaleString(loc(), { dateStyle:'short', timeStyle:'short' }) : t('never');
 const dur = (s) => s >= 90 ? Math.round(s / 60) + (L === 'he' ? ' דק׳' : ' min') : Math.max(1, Math.round(s)) + (L === 'he' ? ' שנ׳' : ' s');
+const TABS = [['overview','◧'],['alerts','⚑'],['log','☰'],['phones','📱'],['rules','✎'],['settings','⚙']];
 function applyLang() {
   document.documentElement.lang = L; document.documentElement.dir = L === 'he' ? 'rtl' : 'ltr'; $('lang').value = L;
   document.querySelectorAll('[data-i]').forEach(e => e.textContent = t(e.dataset.i));
   document.querySelectorAll('[data-ph]').forEach(e => e.placeholder = t(e.dataset.ph));
-  $('nav').innerHTML = ['alerts','log','phones','rules','settings'].map(x => `<button id="t-${x}" class="${x === curTab ? 'on' : ''}" onclick="tab('${x}')">${t('tabs.' + x)}</button>`).join('');
   $('f-kind').innerHTML = ['', 'alert', 'summary', 'error'].map(k => `<option value="${k}">${t(k ? 'k_' + k : 'k_all')}</option>`).join('');
-  $('ai_key').placeholder = t('key_ph');
-  if (S) { $('f-phone').options.length = 0; render(); } loadEvents(); if (curTab === 'rules') loadRules(); if (curTab === 'settings') fillSettings();
+  $('ai_key').placeholder = t('key_ph'); $('f-phone').options.length = 0;
+  drawNav(); if (S) render(); loadEvents(); if (curTab === 'rules') loadRules(); if (curTab === 'settings') fillSettings();
+}
+function drawNav() {
+  const n = S ? S.unseen || 0 : 0;
+  $('nav').innerHTML = TABS.map(([x, ic]) => `<button id="t-${x}" class="${x === curTab ? 'on' : ''}" onclick="tab('${x}')"><span class="ic">${ic}</span><span class="lbl">${t('tabs.' + x)}</span>${x === 'alerts' && n ? `<span class="badge">${n}</span>` : ''}</button>`).join('');
+  $('title').textContent = t('tabs.' + curTab);
 }
 async function setLang(l) { L = localStorage.kgLang = l; await post('/api/settings', null, { lang: l }); applyLang(); }
 async function post(u, confirmText, body) {
@@ -301,42 +383,54 @@ async function post(u, confirmText, body) {
 }
 function tab(x) {
   curTab = x;
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.id === 't-' + x));
-  for (const s of ['alerts','phones','rules','settings']) $(s).hidden = !(s === x || (s === 'alerts' && x === 'log'));
-  if (x === 'alerts' || x === 'log') loadEvents(); if (x === 'rules') loadRules(); if (x === 'settings') fillSettings();
+  for (const [s] of TABS) { const el = $('v-' + s); if (el) el.hidden = !(s === x || (s === 'alerts' && x === 'log')); }
+  drawNav();
+  if (x === 'alerts' || x === 'log' || x === 'overview') loadEvents(); if (x === 'rules') loadRules(); if (x === 'settings') fillSettings();
 }
 const catLabel = (c) => L === 'he' ? (c.label_he || c.label) : c.label;
 function evTitle(e) {
-  if (e.kind === 'alert') return `${esc(e.kid)}: ${(e.categories || []).map(c => esc(catLabel(c))).join(', ')}`;
+  if (e.kind === 'alert') return (e.categories || []).map(c => esc(catLabel(c))).join(', ');
   if (e.kind === 'summary') return esc(t('scan_done', { kid: e.kid }));
   if (e.kind === 'error') return esc(t('scan_failed', { kid: e.kid }));
+  if (e.kind === 'checkin') return esc(t('checkin_title'));
   if (/added$/.test(e.title || '')) return esc(t('added', { kid: e.kid })); if (/removed$/.test(e.title || '')) return esc(t('removed', { kid: e.kid }));
   return esc(e.title);
 }
 function evText(e) {
   if (e.kind === 'summary' && e.summary) { const s = e.summary;
-    return esc(t('scan_text', { m:s.messages, c:s.chats, pi:s.private_in, po:s.private_out, gi:s.group_in, go:s.group_out, a:s.alerts }) + (s.dismissed ? t('ai_dismissed', { n:s.dismissed }) : '') + (s.ai_error ? ' AI: ' + s.ai_error : '')); }
+    const z = (x) => x ?? 0;
+    return esc(t('scan_text', { m:z(s.messages), c:z(s.chats), pi:z(s.private_in), po:z(s.private_out), gi:z(s.group_in), go:z(s.group_out), a:z(s.alerts) }) + (s.dismissed ? t('ai_dismissed', { n:s.dismissed }) : '') + (s.ai_error ? ' AI: ' + s.ai_error : '')); }
   if (e.kind === 'error' && e.code && I18N.en.code[e.code]) return esc(t('code.' + e.code));
+  if (e.kind === 'checkin') return esc(t(e.first === false ? 'waiting' : 'waiting', { kid: e.kid }));
   return esc(e.text);
 }
+const sevPill = (e) => { const k = e.kind === 'alert' ? e.severity : e.kind; const ic = { high:'●', medium:'●', low:'●', summary:'✓', error:'✗', info:'i', checkin:'🔔' }[k] || '';
+  return `<span class="sev ${esc(k)}">${ic} ${esc(t('sev.' + k))}</span>`; };
+function eventsTable(evs, withActions) {
+  if (!evs.length) return `<div class="empty" style="border:0">${esc(t(curTab === 'overview' ? 'none_yet' : 'empty_feed'))}</div>`;
+  return `<table class="t"><thead><tr><th>${t('col_time')}</th><th>${t('col_kid')}</th><th>${t('col_sev')}</th><th>${t('col_what')}</th><th>${t('col_msg')}</th><th></th></tr></thead><tbody>` +
+    evs.map(e => `<tr class="${e.dismissed ? 'gone' : ''}">
+      <td class="dim" style="white-space:nowrap">${when(e.sentAt || e.at)}</td>
+      <td><b>${esc(e.kid || '')}</b></td>
+      <td>${sevPill(e)}</td>
+      <td>${evTitle(e)}${e.kind === 'alert' ? `<div class="dim"><bdi>${esc(e.chat)}</bdi> · ${t(e.isGroup ? 'group' : 'private')}</div>` : ''}</td>
+      <td class="msg">${e.kind === 'alert' ? `<span class="dim">${t('wrote', { who: '<bdi>' + esc(e.fromMe ? e.kid : (e.who || t('someone'))) + '</bdi>' })}</span><q>${esc(e.text)}</q>
+          <div class="dim">${(e.categories||[]).filter(c => c.kw).map(c => '"' + esc(c.kw) + '"').join(', ')}${e.ai ? ' · AI: ' + esc(e.ai) : ''}</div>`
+        : `<span class="mut">${evText(e)}</span>`}${e.dismissed ? `<div class="dim">${t('dismissed_at')} ${when(e.dismissed)}</div>` : ''}</td>
+      <td>${withActions && !e.dismissed ? `<button class="ghost" onclick="post('/api/events/${e.id}/dismiss')">${esc(t('dismiss'))}</button>` : ''}</td></tr>`).join('') + '</tbody></table>';
+}
 async function loadEvents() {
+  if (curTab === 'overview') {
+    const j = await (await fetch('/api/events?kind=alert&limit=8')).json();
+    $('recent').innerHTML = eventsTable(j.events, true); return;
+  }
+  if (curTab !== 'alerts' && curTab !== 'log') return;
   const log = curTab === 'log';
-  document.querySelector('#alerts [data-i]').textContent = t(log ? 'log_title' : 'feed_title');
   const q = new URLSearchParams({ limit: 400, ...(v('f-phone') && {phone: v('f-phone')}), ...(v('f-kind') && {kind: v('f-kind')}), ...(log && {log: 1}) });
   const j = await (await fetch('/api/events?' + q)).json();
   $('keep').textContent = t(log ? 'keep_log' : 'keep', { n: j.keepDays });
-  if (!j.events.length) { $('feed').innerHTML = `<div class="empty">${esc(t('empty_feed'))}</div>`; return; }
-  const KIND = { summary:'scan_summary', error:'problem', info:'info' };
-  $('feed').innerHTML = j.events.map(e => `
-    <div class="ev ${e.kind === 'alert' ? esc(e.severity) : e.kind} ${e.dismissed ? 'gone' : ''}">
-      ${!e.dismissed ? `<button class="x" onclick="post('/api/events/${e.id}/dismiss')">${esc(t('dismiss'))}</button>` : ''}
-      <div class="t">${e.kind === 'alert' ? ({high:'🔴 ',medium:'🟠 ',low:'🟡 '}[e.severity] || '') : ''}${evTitle(e)}</div>
-      ${e.kind === 'alert' ? `<div class="mut"><bdi>${esc(e.chat)}</bdi> (${t(e.isGroup ? 'group' : 'private')}) · ${esc(t('wrote', { who: e.fromMe ? e.kid : (e.who || t('someone')) }))}</div>
-        <div class="q">${esc(e.text)}</div>
-        <div class="meta">${t('matched')}: ${(e.categories||[]).map(c => esc(catLabel(c)) + (c.kw ? ' ("' + esc(c.kw) + '")' : '')).join(', ')}${e.ai ? ' · AI: ' + esc(e.ai) : ''}</div>`
-      : `<div class="mut">${evText(e)}</div>`}
-      <div class="meta">${KIND[e.kind] ? t(KIND[e.kind]) + ' · ' : ''}${e.sentAt ? t('sent') + ' ' + when(e.sentAt) + ' · ' : ''}${t('checked')} ${when(e.at)}${e.dismissed ? ' · ' + t('dismissed_at') + ' ' + when(e.dismissed) : ''}</div>
-    </div>`).join('');
+  $('clearbtn').hidden = log;
+  $('feed').innerHTML = eventsTable(j.events, !log);
 }
 async function clearFeed() { await post('/api/events/clear', t('clear_q')); }
 async function loadRules() {
@@ -345,7 +439,7 @@ async function loadRules() {
   $('cats').innerHTML = j.categories.map(c => `
     <div class="cat">
       <h4>${esc(catLabel(c))} <span class="sev ${esc(c.severity)}">${esc(c.severity)}</span>
-        ${c.custom ? `<span class="tag">${t('yours')}</span><button class="danger" data-cat="${esc(c.id)}" onclick="editRule({action:'remove_category',category:this.dataset.cat}, t('remove_cat_q'))">${t('remove')}</button>` : ''}</h4>
+        ${c.custom ? `<span class="tag">${t('yours')}</span><button class="danger end" data-cat="${esc(c.id)}" onclick="editRule({action:'remove_category',category:this.dataset.cat}, t('remove_cat_q'))">${t('remove')}</button>` : ''}</h4>
       <div>${c.keywords.map(k => k.custom
         ? `<span class="kw mine">${esc(k.kw)}<b title="remove" data-cat="${esc(c.id)}" data-kw="${esc(k.kw)}" onclick="editRule({action:'remove_keyword',category:this.dataset.cat,keyword:this.dataset.kw})">×</b></span>`
         : `<span class="kw">${esc(k.kw)}</span>`).join('') || `<span class="mut">${t('no_words')}</span>`}</div>
@@ -362,7 +456,7 @@ function addCat() {
   editRule({ action:'add_category', label: v('nc-label'), severity: v('nc-sev'), keywords: v('nc-kw').split(',').map(x => x.trim()).filter(Boolean) });
   $('nc-label').value = ''; $('nc-kw').value = '';
 }
-async function addPhone() { const j = await post('/api/phones/add', null, { kid: v('add-kid'), password: v('add-pw') }); if (j && j.ok) { addDlg.close(); $('add-pw').value = ''; } }
+async function addPhone() { const j = await post('/api/phones/add', null, { kid: v('add-kid'), password: v('add-pw') }); if (j && j.ok) { addDlg.close(); $('add-pw').value = ''; tab('phones'); } }
 async function importProbe() {
   const kid = prompt(t('probe_kid')); if (!kid) return; const password = prompt(t('probe_pw')); if (!password) return;
   await post('/api/phones/import-probe', null, { kid, password });
@@ -393,50 +487,103 @@ function jobTitle(x) {
   if (x === 'Update') return t('job_update'); if (x === 'Remove USB driver') return t('job_driver');
   const a = /^Add (.+)$/.exec(x); if (a) return t('job_add', { kid: a[1] }); return x;
 }
+/* ---- charts: one series each, single hue, rounded tops, hover tooltip ---- */
+function barChart(days, vals, color, label, fmtTip) {
+  const max = Math.max(1, ...vals), n = vals.length, W = 300, H = 70, gap = 3, bw = (W - gap * (n - 1)) / n;
+  const bars = vals.map((x, i) => { const h = x ? Math.max(3, (x / max) * (H - 4)) : 0, xx = i * (bw + gap);
+    return `<rect x="${xx}" y="${H - h}" width="${bw}" height="${h}" rx="3" fill="${color}"></rect>
+      <rect x="${xx - gap / 2}" y="0" width="${bw + gap}" height="${H}" fill="transparent" data-tip="${esc(fmtTip(days[i], x))}"></rect>`; }).join('');
+  if (!vals.some(Boolean)) return `<div class="chart"><div class="ttl"><span>${esc(label)}</span></div><div class="nodata">${esc(t('no_data'))}</div></div>`;
+  return `<div class="chart"><div class="ttl"><span>${esc(label)}</span><span>max ${max}</span></div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" y1="${H}" x2="${W}" y2="${H}" stroke="#2c3852" stroke-width="1"/>${bars}</svg>
+    <div class="ax"><span>${esc(shortDay(days[0]))}</span><span>${esc(t('today'))}</span></div></div>`;
+}
+const shortDay = (d) => new Date(d + 'T12:00').toLocaleDateString(loc(), { day:'numeric', month:'short' });
+document.addEventListener('mousemove', (ev) => { const el = ev.target.closest && ev.target.closest('[data-tip]'), tip = $('tip');
+  if (!el) { tip.style.display = 'none'; return; } tip.textContent = el.dataset.tip; tip.style.display = 'block';
+  tip.style.left = Math.min(innerWidth - tip.offsetWidth - 8, ev.clientX + 12) + 'px'; tip.style.top = (ev.clientY - 34) + 'px'; });
+/* ---- phone status ---- */
+function phoneStatus(p) {
+  if (p.checkin) return ['wait', t('st_wait')];
+  if (p.state === 'scan' || p.busy) return ['scan', t('st_scan')];
+  if (p.last && !p.last.ok) return ['bad', t('st_bad')];
+  if (!p.last_scan) return ['wait', t('st_new')];
+  return ['ok', t('st_ok')];
+}
+const initials = (s) => (s || '?').trim().slice(0, 1).toUpperCase();
 function scanBox(p, j) {
-  const g = p.progress || {}, pct = g.pct || 0;
+  const g = p.progress || {}, pct = g.pct || 0, waiting = /^waiting/.test(g.stage || '');
   return `<div class="scanbox"><b>${esc(t('stage.' + (g.stage || 'find')))}</b>
-    <div class="bar"><div style="width:${pct}%"></div></div>
-    <div class="mut">${pct}% · ${esc(t('left', { t: dur(g.eta || 0) }))}</div>
+    <div class="bar"><div style="width:${waiting ? 100 : pct}%;${waiting ? 'background:var(--warn);opacity:.5' : ''}"></div></div>
+    <div class="dim">${waiting ? esc(t('min_left', { n: Math.ceil((g.eta || 0) / 60) })) : pct + '% · ' + esc(t('left', { t: dur(g.eta || 0) }))}</div>
     ${j ? `<details data-key="s-${p.id}"><summary>${t('details')}</summary><pre>${esc(j.log.join('\n'))}</pre></details>` : ''}</div>`;
 }
 function lastLine(p) {
   if (!p.last) return '';
-  if (p.last.ok) return `<p class="ok">✓ ${esc(t('done_ok', { m: p.last.messages ?? '?', a: p.last.alerts ?? '?' }))}</p>`;
-  return `<p class="bad">✗ ${esc(p.last.code && I18N.en.code[p.last.code] ? t('code.' + p.last.code) : p.last.text)}</p>`;
+  if (p.last.ok) return `<div class="ok" style="margin-top:8px">✓ ${esc(t('done_ok', { m: p.last.messages ?? '?', a: p.last.alerts ?? '?' }))}</div>`;
+  return `<div class="bad" style="margin-top:8px">✗ ${esc(p.last.code && I18N.en.code[p.last.code] ? t('code.' + p.last.code) : p.last.text)}</div>`;
 }
 function hist(p) {
   const h = p.history || []; if (!h.length) return '';
   return `<details data-key="h-${p.id}"><summary>${t('history')} (${h.length})</summary><table class="hist">${h.map(x => `<tr>
-    <td>${when(x.at * 1000)}</td><td class="${x.ok ? 'ok' : 'bad'}">${x.ok ? '✓' : '✗'}</td>
-    <td>${x.ok ? esc(t('h_ok', { m: x.messages, a: x.alerts })) : esc(x.code && I18N.en.code[x.code] ? t('code.' + x.code) : x.text)}</td><td class="mut">${dur(x.secs)}</td></tr>`).join('')}</table></details>`;
+    <td class="dim">${when(x.at * 1000)}</td><td class="${x.ok ? 'ok' : 'bad'}">${x.ok ? '✓' : '✗'}</td>
+    <td>${x.ok ? esc(t('h_ok', { m: x.messages, a: x.alerts })) : esc(x.code && I18N.en.code[x.code] ? t('code.' + x.code) : x.text)}</td><td class="dim">${dur(x.secs)}</td></tr>`).join('')}</table></details>`;
 }
+function kidHead(p) { const [cls, txt] = phoneStatus(p);
+  return `<h2><span class="avatar">${esc(initials(p.kid))}</span><span>${esc(p.kid)}<div class="dim" style="font-weight:400"><bdi>${esc(p.name || '')}</bdi>${p.ios ? ' · iOS ' + esc(p.ios) : ''}</div></span>
+    <span class="status ${cls}"><i></i>${esc(txt)}</span></h2>`; }
+function kidPanel(p) {
+  const st = ST && ST.phones[p.id], days = ST ? ST.days : [];
+  const al = st ? days.map(d => { const x = st.days[d]; return x.high + x.medium + x.low; }) : [];
+  const ms = st ? days.map(d => st.days[d].messages) : [];
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  const cur = S.jobs.current, j = cur && cur.phone === p.id ? cur : null;
+  return `<div class="panel">${kidHead(p)}
+    <div class="stats3"><div><b>${sum(al.slice(-7))}</b><span>${t('s_alerts')}</span></div><div><b>${sum(ms.slice(-7))}</b><span>${t('s_msgs')}</span></div><div><b style="font-size:13px;padding-top:4px">${when(p.last_scan * 1000)}</b><span>${t('last_scan')}</span></div></div>
+    ${p.state === 'scan' && p.progress ? scanBox(p, j) : lastLine(p)}
+    ${st ? barChart(days, al, 'var(--series-1)', t('ch_alerts') + ' · ' + t('d14'), (d, x) => `${shortDay(d)}: ${x}`) : ''}
+    ${st ? barChart(days, ms, 'var(--series-3)', t('ch_msgs'), (d, x) => `${shortDay(d)}: ${x}`) : ''}
+    <div class="row"><button class="main" onclick="post('/api/phones/${p.id}/scan', t('scan_q'))" ${p.busy ? 'disabled' : ''}>${t('scan_now')}</button><button class="ghost" onclick="tab('phones')">${t('tabs.phones')} →</button></div>
+  </div>`;
+}
+function kpis() {
+  const w = ST ? ST.week : { alerts:0, high:0, messages:0, scans:0, failed:0 };
+  const k = (l, val, sub, bad) => `<div class="kpi"><div class="l">${esc(l)}</div><div class="v ${bad ? 'bad' : ''}">${esc(val)}</div><div class="s">${esc(sub)}</div></div>`;
+  return k(t('kpi_alerts'), w.alerts, t('kpi_kids', { n: S.phones.length }))
+    + k(t('kpi_high'), w.high, w.high ? '' : t('kpi_none'), w.high > 0)
+    + k(t('kpi_msgs'), w.messages, t('kpi_scans', { n: w.scans }) + (w.failed ? ' · ' + t('kpi_failed', { n: w.failed }) : ''))
+    + k(t('kpi_next'), new Date(S.next_scan).toLocaleTimeString(loc(), { hour:'2-digit', minute:'2-digit' }), new Date(S.next_scan).toLocaleDateString(loc(), { weekday:'short', day:'numeric', month:'short' }));
+}
+function beep() { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination);
+  g.gain.setValueAtTime(.15, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .6); o.start(); o.stop(a.currentTime + .6); } catch (e) {} }
 function render() {
   const s = S.settings;
-  $('chips').innerHTML = `<span class="chip on">${t('eng_chip.' + s.engine)}</span> <span class="chip ${s.telegram_chat ? 'on' : ''}">${t('chip_tg')} ${t(s.telegram_chat ? 'on' : 'off')}</span> <span class="chip">v${esc(S.version)}</span>`;
-  $('upd').innerHTML = S.update.available ? `<div class="banner up">⬆️ ${esc(t('upd_new', { v: S.update.latest }))} <button class="main" onclick="post('/api/update/install')">${t('upd_install')}</button></div>` : '';
+  $('ver').textContent = 'v' + S.version;
+  $('sideinfo').textContent = t('kpi_next') + ': ' + when(S.next_scan);
+  $('chips').innerHTML = `<span class="pill ${s.engine !== 'rules' ? 'on' : ''}">${t('eng_chip.' + s.engine)}</span> <span class="pill ${s.telegram_chat ? 'on' : ''}">${t('chip_tg')} ${t(s.telegram_chat ? 'on' : 'off')}</span>`;
+  $('upd').innerHTML = S.update.available ? `<div class="banner up">⬆️ <b>${esc(t('upd_new', { v: S.update.latest }))}</b> <button class="main end" onclick="post('/api/update/install')">${t('upd_install')}</button></div>` : '';
+  const waiting = S.phones.filter(p => p.checkin);
+  $('checkin').innerHTML = waiting.map(p => `<div class="banner warn"><b>${esc(t(p.checkin.code === 'not_found' ? 'waiting_nf' : 'waiting', { kid: p.kid }))}</b><span class="dim end">${esc(t('min_left', { n: Math.ceil(((p.progress || {}).eta || 0) / 60) }))}</span></div>`).join('');
+  for (const p of waiting) if (!beeped.has(p.id + p.checkin.since)) { beeped.add(p.id + p.checkin.since); beep(); }
   const fp = $('f-phone'); if (fp.options.length !== S.phones.length + 1) { const cur = fp.value; fp.innerHTML = `<option value="">${t('all_kids')}</option>` + S.phones.map(p => `<option value="${esc(p.id)}">${esc(p.kid)}</option>`).join(''); fp.value = cur; }
   const cur = S.jobs.current;
   const other = cur && !/^Scan /.test(cur.title) ? cur : (S.jobs.last && !/^Scan /.test(S.jobs.last.title) && Date.now() / 1000 - S.jobs.last.ended < 300 ? S.jobs.last : null);
-  $('job').hidden = !other;
-  if (other) $('job').innerHTML = `<b>${other.state === 'running' ? '⏳' : other.state === 'done' ? '✅' : '❌'} ${esc(jobTitle(other.title))}</b>
-    ${other.state === 'failed' ? `<span class="bad"> · ${esc(other.error)}</span>` : ''}
-    <details data-key="job"><summary>${t('details')}</summary><pre>${esc(other.log.join('\n'))}</pre></details>`;
-  $('probe').innerHTML = S.probe_found ? `<div class="banner">${esc(t('probe', { n: S.probe_found.name }))} <button class="main" onclick="importProbe()">${t('probe_use')}</button></div>` : '';
+  $('job').innerHTML = other ? `<div class="banner"><b>${other.state === 'running' ? '⏳' : other.state === 'done' ? '✅' : '❌'} ${esc(jobTitle(other.title))}</b>
+    ${other.state === 'failed' ? `<span class="bad">${esc(other.error)}</span>` : ''}
+    <details data-key="job" style="flex-basis:100%"><summary>${t('details')}</summary><pre>${esc(other.log.join('\n'))}</pre></details></div>` : '';
+  $('probe').innerHTML = S.probe_found ? `<div class="banner">${esc(t('probe', { n: S.probe_found.name }))} <button class="main end" onclick="importProbe()">${t('probe_use')}</button></div>` : '';
+  $('kpis').innerHTML = kpis();
+  $('kidpanels').innerHTML = S.phones.length ? S.phones.map(kidPanel).join('') : `<div class="empty">${esc(t('no_phones'))} <div class="row" style="justify-content:center"><button class="main" onclick="addDlg.showModal()">${t('add_phone')}</button></div></div>`;
   $('cards').innerHTML = S.phones.length ? S.phones.map(p => {
-    const scanning = p.state === 'scan' && p.progress, j = cur && cur.phone === p.id ? cur : null;
-    return `<div class="card">
-      <h2><span class="dot ${p.busy ? 'scan' : p.last && !p.last.ok ? 'bad' : ''}"></span>${esc(p.kid)}<span class="tag">iPhone</span></h2>
-      <div class="mut"><bdi>${esc(p.name || '')}</bdi>${p.ios ? ' · iOS ' + esc(p.ios) : ''}</div>
-      ${scanning ? scanBox(p, j) : `<p class="mut">${t('last_scan')}: ${when(p.last_scan * 1000)}</p>${lastLine(p)}`}
-      ${p.retry_at && !scanning ? `<p class="mut">${esc(t('try_again', { t: when(p.retry_at * 1000) }))}</p>` : ''}
+    const j = cur && cur.phone === p.id ? cur : null;
+    return `<div class="panel">${kidHead(p)}
+      ${p.state === 'scan' && p.progress ? scanBox(p, j) : `<div class="dim" style="margin-top:10px">${t('last_scan')}: ${when(p.last_scan * 1000)}</div>${lastLine(p)}`}
       ${hist(p)}
       <div class="row">
-        <button class="main" onclick="post('/api/phones/${p.id}/scan')" ${p.busy ? 'disabled' : ''}>${t('scan_now')}</button>
+        <button class="main" onclick="post('/api/phones/${p.id}/scan', t('scan_q'))" ${p.busy ? 'disabled' : ''}>${t('scan_now')}</button>
         <button onclick="openEdit('${p.id}')">${t('edit')}</button>
-        <button class="danger" data-k="${esc(p.kid)}" onclick="post('/api/phones/${p.id}/remove', t('remove_q', { kid: this.dataset.k }))" ${p.busy ? 'disabled' : ''}>${t('remove')}</button>
-      </div>
-    </div>`; }).join('') : `<div class="empty">${esc(t('no_phones'))}</div>`;
+        <button class="danger end" data-k="${esc(p.kid)}" onclick="post('/api/phones/${p.id}/remove', t('remove_q', { kid: this.dataset.k }))" ${p.busy ? 'disabled' : ''}>${t('remove')}</button>
+      </div></div>`; }).join('') : `<div class="empty">${esc(t('no_phones'))}</div>`;
   $('next').textContent = S.phones.length ? t('next', { t: when(S.next_scan) }) : '';
 }
 async function refresh() {
@@ -447,7 +594,8 @@ async function refresh() {
   document.querySelectorAll('details[data-key]').forEach(d => { if (open.has(d.dataset.key)) d.open = true; });
   if (curTab === 'settings' && !document.activeElement.matches('input,select')) fillSettings();
 }
-applyLang(); refresh(); setInterval(refresh, 2000); setInterval(loadEvents, 10000);
+async function loadStats() { ST = await (await fetch('/api/stats?days=14')).json(); if (S) render(); }
+applyLang(); tab('overview'); refresh().then(loadStats); setInterval(refresh, 2000); setInterval(() => { loadEvents(); loadStats(); }, 15000);
 </script>
 </body>
 </html>

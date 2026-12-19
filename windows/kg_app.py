@@ -41,8 +41,10 @@ import kg_rules  # noqa: E402
 import kg_ai  # noqa: E402
 from kg_store import Store  # noqa: E402
 
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 CHANGES = [
+    ("0.6.0", "New dashboard (overview numbers, charts per kid, alert table). Daily check-in: the app beeps you "
+              "(PC + Telegram) to type the iPhone passcode, waits up to 30 min, reminds once, logs skipped."),
     ("0.5.0", "Hebrew/English, one scan bar with time left, scan history per kid, edit name + password, "
               "dismiss alerts (kept in the log), update from GitHub, no firewall question."),
     ("0.4.0", "First all-in-one app: phones, alerts, rules, AI engine, nightly scan."),
@@ -152,10 +154,16 @@ REASON = {
 TG = {  # Telegram texts, in the parent's language
     "en": {"kid_wrote": "{kid} wrote", "wrote": "{who} wrote", "someone": "Someone", "group": "group",
            "private": "private", "test": "✅ Kids Guard test: alerts will arrive here.",
-           "failed": "⚠️ Kids Guard: could not scan {kid}'s iPhone: {why}"},
+           "failed": "⚠️ Kids Guard: could not scan {kid}'s iPhone: {why}",
+           "checkin": "Time to sync {kid}'s iPhone: unlock it and type its passcode when it asks.",
+           "checkin_again": "Reminder: {kid}'s iPhone is still waiting for its passcode.",
+           "skipped": "⚠️ {kid}'s check-in was skipped tonight (no passcode / phone not home)."},
     "he": {"kid_wrote": "{kid} כתב/ה", "wrote": "{who} כתב/ה", "someone": "מישהו", "group": "קבוצה",
            "private": "פרטי", "test": "✅ בדיקת Kids Guard: ההתראות יגיעו לכאן.",
-           "failed": "⚠️ Kids Guard: לא הצלחתי לסרוק את האייפון של {kid}: {why}"},
+           "failed": "⚠️ Kids Guard: לא הצלחתי לסרוק את האייפון של {kid}: {why}",
+           "checkin": "זמן לסנכרן את האייפון של {kid}: פתחו אותו והקלידו את הקוד כשהוא מבקש.",
+           "checkin_again": "תזכורת: האייפון של {kid} עדיין מחכה לקוד.",
+           "skipped": "⚠️ הבדיקה של {kid} דולגה הלילה (לא הוקלד קוד / הטלפון לא בבית)."},
 }
 RANK = kg_rules.RANK
 
@@ -328,77 +336,140 @@ def _progress(pid, stage, pct, t0, expected):
     STORE.update_phone(pid, state="scan", progress={"stage": stage, "pct": int(pct), "eta": eta})
 
 
-async def scan_phone(pid):
+async def _find(phone):
     from pymobiledevice3.lockdown import create_using_mobdev2
+    for attempt in range(3):
+        try:
+            return await create_using_mobdev2(udid=phone["udid"], pair_records=P.PAIR_DIR, timeout=10)
+        except Exception as e:
+            P.say(f"  try {attempt + 1}: not found yet ({type(e).__name__})")
+    raise RuntimeError("not_found")
+
+
+async def _backup(pid, phone, work, t0, expected):
     from pymobiledevice3.services.mobilebackup2 import BackupSelection, Mobilebackup2Service
+    lockdown = await _find(phone)
+    P.say(f"Found it at {getattr(lockdown, 'hostname', '?')}. The iPhone asks for its passcode: type it there.")
+    _progress(pid, "passcode", 5, t0, expected)
+    async with lockdown:
+        async with Mobilebackup2Service(lockdown) as bk:
+            last = [-10]
+
+            def progress(p):
+                _progress(pid, "backup", 5 + p * 0.8, t0, expected)
+                if p - last[0] >= 10:
+                    last[0] = p
+                    P.say(f"  backup {p:.0f}%")
+            keep = Mobilebackup2Service.selection_filter_callback(BackupSelection.WHATSAPP.rules())
+            try:
+                await bk.backup(full=True, backup_directory=work, filter_callback=keep, progress_callback=progress)
+            except Exception as e:
+                if "208" in str(e) or "locked" in str(e).lower() or "passcode" in str(e).lower():
+                    raise RuntimeError("locked")
+                raise
+
+
+async def scan_phone(pid, wait=180, checkin=False):
+    """Scan one phone. Since iOS 16.1 the phone asks for its passcode before every backup, so we keep
+    trying for `wait` seconds while the phone is away or locked. checkin=True: the nightly check-in,
+    which beeps the parent first and once more halfway."""
     phone = STORE.phone(pid, reveal=True)
     if not phone:
         raise RuntimeError("phone was removed")
     kid = phone.get("kid") or phone.get("name")
     t0 = time.time()
-    expected = phone.get("last_secs") or 300
+    expected = (phone.get("last_secs") or 300) + 20
     _progress(pid, "find", 1, t0, expected)
     summ = None
+    reminded = False
+    if checkin:
+        beep_parent(pid, kid, first=True)
     try:
         P.say(f"Scanning {kid}'s iPhone. Looking for it on Wi-Fi…")
-        lockdown = None
-        for attempt in range(3):
+        while True:
+            work = Path(tempfile.mkdtemp(prefix="bk-", dir=str(APP)))
             try:
-                lockdown = await create_using_mobdev2(udid=phone["udid"], pair_records=P.PAIR_DIR, timeout=10)
-                break
-            except Exception as e:
-                P.say(f"  try {attempt + 1}: not found yet ({type(e).__name__})")
-        if lockdown is None:
-            raise RuntimeError("not_found")
-        P.say(f"Found it at {getattr(lockdown, 'hostname', '?')}. The iPhone asks for its passcode: type it there.")
-        _progress(pid, "passcode", 5, t0, expected)
-        work = Path(tempfile.mkdtemp(prefix="bk-", dir=str(APP)))
-        try:
-            async with lockdown:
-                async with Mobilebackup2Service(lockdown) as bk:
-                    last = [-10]
-
-                    def progress(p):
-                        _progress(pid, "backup", 5 + p * 0.8, t0, expected)
-                        if p - last[0] >= 10:
-                            last[0] = p
-                            P.say(f"  backup {p:.0f}%")
-                    keep = Mobilebackup2Service.selection_filter_callback(BackupSelection.WHATSAPP.rules())
-                    try:
-                        await bk.backup(full=True, backup_directory=work, filter_callback=keep,
-                                        progress_callback=progress)
-                    except Exception as e:
-                        if "208" in str(e) or "locked" in str(e).lower():
-                            raise RuntimeError("locked")
-                        raise
-            P.say(f"Backup done in {int(time.time() - t0)} s. Reading WhatsApp…")
-            _progress(pid, "read", 85, t0, expected)
-            kg_ios.PASSWORD = phone["password"]
-            with tempfile.TemporaryDirectory(dir=str(APP)) as tmp:
                 try:
-                    db = kg_ios.extract_whatsapp(work / phone["udid"], tmp)
-                except Exception as e:
-                    if "WhatsApp database not in backup" in str(e):
+                    await _backup(pid, phone, work, t0, expected)
+                except RuntimeError as e:
+                    code = str(e)
+                    left = wait - (time.time() - t0)
+                    if code not in ("not_found", "locked") or left <= 0:
                         raise
-                    raise RuntimeError("bad_password") from e
-                _progress(pid, "check", 92, t0, expected)
-                summ = process(STORE.phone(pid), db)
-        finally:
-            shutil.rmtree(work, ignore_errors=True)
+                    STORE.update_phone(pid, state="scan", checkin={"since": int(t0), "code": code},
+                                       progress={"stage": "waiting_" + code, "pct": 2, "eta": int(left)})
+                    if checkin and not reminded and time.time() - t0 > wait / 2:
+                        reminded = True
+                        beep_parent(pid, kid, first=False)
+                    P.say(f"  {'not on Wi-Fi' if code == 'not_found' else 'locked'}: trying again in 30 s "
+                          f"({int(left // 60)} min left)")
+                    await asyncio.sleep(30)
+                    continue
+                STORE.update_phone(pid, checkin=None)
+                P.say(f"Backup done in {int(time.time() - t0)} s. Reading WhatsApp…")
+                _progress(pid, "read", 85, t0, expected)
+                kg_ios.PASSWORD = phone["password"]
+                with tempfile.TemporaryDirectory(dir=str(APP)) as tmp:
+                    try:
+                        db = kg_ios.extract_whatsapp(work / phone["udid"], tmp)
+                    except Exception as e:
+                        if "WhatsApp database not in backup" in str(e):
+                            raise
+                        raise RuntimeError("bad_password") from e
+                    _progress(pid, "check", 92, t0, expected)
+                    summ = process(STORE.phone(pid), db)
+                break
+            finally:
+                shutil.rmtree(work, ignore_errors=True)
         secs = int(time.time() - t0)
         P.say(f"Done in {secs} s: {summ['messages']} new messages, {summ['alerts']} alerts.")
-        STORE.update_phone(pid, state="paired", progress=None, last_scan=int(time.time()), last_secs=secs,
+        STORE.update_phone(pid, state="paired", progress=None, last_scan=int(time.time()), last_secs=min(secs, 900),
                            last={"ok": True, "code": "ok", "messages": summ["messages"], "alerts": summ["alerts"]},
-                           retries=0, retry_at=None)
+                           retries=0, retry_at=None, checkin=None)
         STORE.add_history(pid, {"ok": True, "secs": secs, "messages": summ["messages"], "alerts": summ["alerts"],
                                 "chats": summ["chats"], "high": summ["high"], "medium": summ["medium"],
-                                "low": summ["low"]})
+                                "low": summ["low"], "checkin": checkin})
     except BaseException as e:
         code = str(e) if str(e) in ("not_found", "locked", "bad_password") else "error"
-        STORE.update_phone(pid, state="paired", progress=None, last_try=int(time.time()),
+        if checkin and code in ("not_found", "locked"):
+            code = "skipped_" + code
+        STORE.update_phone(pid, state="paired", progress=None, last_try=int(time.time()), checkin=None,
                            last={"ok": False, "code": code, "text": str(e)[:200]})
-        STORE.add_history(pid, {"ok": False, "secs": int(time.time() - t0), "code": code, "text": str(e)[:200]})
+        STORE.add_history(pid, {"ok": False, "secs": int(time.time() - t0), "code": code, "text": str(e)[:200],
+                                "checkin": checkin})
+        if checkin:
+            lang = STORE.settings().get("lang", "en")
+            notify({"kind": "error", "phone": pid, "kid": kid, "title": f"{kid}: check-in skipped", "code": code,
+                    "text": str(e)[:200]}, TG[lang]["skipped"].format(kid=kid))
         raise
+
+
+def pc_alert(title, text):
+    """Sound + a Windows notification on this PC (no extra software)."""
+    if os.name != "nt":
+        return
+    import subprocess
+    try:
+        import winsound
+        winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
+    except Exception:
+        pass
+    esc_ = lambda x: x.replace("'", "''")  # noqa: E731
+    ps = ("Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; "
+          "$n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = [System.Drawing.SystemIcons]::Information; "
+          f"$n.Visible = $true; $n.ShowBalloonTip(20000, '{esc_(title)}', '{esc_(text)}', 'Info'); "
+          "Start-Sleep 25; $n.Dispose()")
+    subprocess.Popen(["powershell", "-NoProfile", "-WindowStyle", "Hidden", "-Command", ps],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     creationflags=P.NO_WINDOW)
+
+
+def beep_parent(pid, kid, first=True):
+    lang = STORE.settings().get("lang", "en")
+    t = TG[lang]
+    msg = (t["checkin"] if first else t["checkin_again"]).format(kid=kid)
+    notify({"kind": "checkin", "phone": pid, "kid": kid, "title": msg, "first": first}, "🔔 " + msg)
+    pc_alert("Kids Guard", msg)
 
 
 def remove_phone(pid):
@@ -444,6 +515,7 @@ def next_scan_at(s=None, now=None):
 
 
 RETRY_MIN, RETRIES = 30, 4
+CHECKIN_WAIT = 30 * 60  # beep, wait up to 30 min for the passcode (reminder at 15)
 
 
 def scheduler_tick(state, now=None):
@@ -465,26 +537,13 @@ def scheduler_tick(state, now=None):
             queued.append(p["id"])
     for pid in queued:
         if not JOBS.busy(pid):
-            JOBS.add(f"Scan {pid}", _scan_with_retry(pid), phone=pid)
+            JOBS.add(f"Scan {pid}", _checkin(pid), phone=pid)
     return queued
 
 
-def _scan_with_retry(pid):
+def _checkin(pid):
     async def run():
-        try:
-            await scan_phone(pid)
-        except BaseException:
-            p = STORE.phone(pid)
-            if p and (p.get("retries") or 0) < RETRIES:
-                STORE.update_phone(pid, retries=(p.get("retries") or 0) + 1, retry_at=time.time() + RETRY_MIN * 60)
-            elif p:
-                last = p.get("last") or {}
-                lang = STORE.settings().get("lang", "en")
-                why = REASON[lang].get(last.get("code"), last.get("text", ""))
-                notify({"kind": "error", "phone": pid, "kid": p.get("kid"), "title": f"{p.get('kid')}: scan failed",
-                        "code": last.get("code"), "text": last.get("text", "")},
-                       TG[lang]["failed"].format(kid=p.get("kid"), why=why))
-            raise
+        await scan_phone(pid, wait=CHECKIN_WAIT, checkin=True)
     return run
 
 
@@ -593,13 +652,45 @@ def status():
     phones = []
     for p in STORE.phones():
         phones.append({k: p.get(k) for k in ("id", "kid", "name", "ios", "udid", "state", "progress", "last_scan",
-                                             "last", "retry_at", "paired_at", "history", "last_secs")}
+                                             "last", "retry_at", "paired_at", "history", "last_secs", "checkin")}
                       | {"busy": JOBS.busy(p["id"])})
     return {"version": VERSION, "settings": s, "phones": phones, "jobs": JOBS.view(),
             "next_scan": next_scan_at(s) * 1000, "probe_found": probe_found(), "changes": CHANGES,
+            "unseen": len(STORE.events(limit=1000, kind="alert")),
             "update": {k: UPDATE.get(k) for k in ("checked_at", "latest", "available", "error")},
             "frozen": bool(getattr(sys, "frozen", False)),
             "ai_default_model": kg_ai.DEFAULT_MODEL}
+
+
+def stats(days=14, now=None):
+    """Per kid, per day (local): alerts by severity and messages checked. Plus 7-day totals."""
+    now = now or time.time()
+    day0 = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1)) - (days - 1) * 86400
+    keys = [time.strftime("%Y-%m-%d", time.localtime(day0 + i * 86400 + 3600)) for i in range(days)]
+    per = {p["id"]: {"kid": p.get("kid"), "days": {k: {"high": 0, "medium": 0, "low": 0, "messages": 0} for k in keys}}
+           for p in STORE.phones()}
+    tot = {"alerts": 0, "high": 0, "messages": 0, "scans": 0, "failed": 0}
+    week = now - 7 * 86400
+    for e in STORE.events(limit=100000, dismissed=True):
+        k = per.get(e.get("phone"))
+        at = (e.get("sentAt") or e.get("at", 0)) / 1000
+        d = time.strftime("%Y-%m-%d", time.localtime(at))
+        if e["kind"] == "alert":
+            if k and d in k["days"]:
+                k["days"][d][e.get("severity") or "low"] += 1
+            if at >= week:
+                tot["alerts"] += 1
+                tot["high"] += e.get("severity") == "high"
+        elif e["kind"] == "summary":
+            n = (e.get("summary") or {}).get("messages", 0)
+            if k and d in k["days"]:
+                k["days"][d]["messages"] += n
+            if at >= week:
+                tot["messages"] += n
+                tot["scans"] += 1
+        elif e["kind"] == "error" and at >= week:
+            tot["failed"] += 1
+    return {"days": keys, "phones": per, "week": tot}
 
 
 class Api(BaseHTTPRequestHandler):
@@ -637,6 +728,8 @@ class Api(BaseHTTPRequestHandler):
                 return self._send(200, {"events": STORE.events(int(q.get("limit", 200)), q.get("phone"), q.get("kind"),
                                                                      dismissed=q.get("log") == "1"),
                                         "keepDays": STORE.settings()["keep_days"]})
+            if u.path == "/api/stats":
+                return self._send(200, stats(int(q.get("days", 14))))
             if u.path == "/api/rules":
                 return self._send(200, {"categories": STORE.describe_rules(), "engine": STORE.settings()["engine"]})
             m = re.fullmatch(r"/api/phones/(\w+)/password", u.path)

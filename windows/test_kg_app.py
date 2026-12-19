@@ -153,6 +153,42 @@ class TestSchedule(Base):
         self.assertGreater(kg_app.next_scan_at(now=at), at)
 
 
+class TestCheckin(Base):
+    def test_locked_phone_beeps_twice_then_skipped(self):
+        import asyncio
+        calls = {"n": 0}
+
+        async def locked(*a):
+            calls["n"] += 1
+            raise RuntimeError("locked")
+
+        real_sleep = asyncio.sleep
+
+        async def fast_sleep(_):
+            await real_sleep(0)
+        sent = []
+        t = [1000.0]
+        with mock.patch.object(kg_app, "_backup", locked), mock.patch.object(kg_app.asyncio, "sleep", fast_sleep), \
+                mock.patch.object(kg_app, "telegram", lambda text, settings=None: sent.append(text)), \
+                mock.patch.object(kg_app, "pc_alert", lambda *a: None), \
+                mock.patch.object(kg_app.time, "time", lambda: t.__setitem__(0, t[0] + 7) or t[0]):
+            with self.assertRaises(RuntimeError):
+                asyncio.run(kg_app.scan_phone(self.pid, wait=3000, checkin=True))
+        self.assertGreater(calls["n"], 2)
+        kinds = [e["kind"] for e in kg_app.STORE.events()]
+        self.assertEqual(kinds.count("checkin"), 2)  # beep + one reminder
+        self.assertEqual(kg_app.STORE.phone(self.pid)["last"]["code"], "skipped_locked")
+        self.assertTrue(any("skipped" in x for x in sent))
+
+    def test_stats(self):
+        kg_app.process(kg_app.STORE.phone(self.pid), self.db)
+        st = kg_app.stats(14)
+        today = st["days"][-1]
+        self.assertEqual(st["phones"][self.pid]["days"][today]["medium"], 1)
+        self.assertEqual(st["phones"][self.pid]["days"][today]["messages"], 4)
+        self.assertEqual((st["week"]["alerts"], st["week"]["messages"]), (1, 4))
+
+
 class TestApi(Base):
     @classmethod
     def setUpClass(cls):

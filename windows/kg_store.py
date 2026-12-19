@@ -17,7 +17,7 @@ import kg_rules
 _lock = threading.RLock()
 
 DEFAULT_SETTINGS = {
-    "scan_time": "02:30",          # nightly, local time
+    "scan_time": "20:30",          # daily check-in, local time
     "engine": "rules",             # rules | rules+ai | ai
     "ai_provider": "gemini",       # gemini | claude | openai
     "ai_model": "",                # empty = provider default
