@@ -10,8 +10,20 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -r ios/requirements.txt pyinstaller==6.22.3
-      - run: pyinstaller --onefile --console --name KidsGuardProbe --paths ios --collect-all pymobiledevice3 --collect-all iphone_backup_decrypt windows/kg_probe.py
+      - run: pip install -r ios/requirements.txt -r windows/requirements.txt pyinstaller==6.22.3
+      - name: Unit tests (mux vs simulated iPhone)
+        run: python -m unittest discover -s windows -p "test_*.py" -v
+      - name: Fetch libusb-win32 1.4.0.2 (signed filter driver), verify SHA-256
+        shell: pwsh
+        run: |
+          $zip = "$env:RUNNER_TEMP\libusb.zip"
+          Invoke-WebRequest https://github.com/mcuee/libusb-win32/releases/download/release_1.4.0.2/libusb-win32-bin-1.4.0.2.zip -OutFile $zip
+          $h = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          if ($h -ne '00004c92cdb99be36e17fb2377165eb97e63b48ba895bfc04a642ea9c3e26d94') { throw "bad SHA-256 $h" }
+          Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
+          Move-Item "$env:RUNNER_TEMP\libusb-win32-bin-1.4.0.2" windows\libusb-win32
+          (Get-AuthenticodeSignature windows\libusb-win32\bin\libusb0.cat).Status
+      - run: pyinstaller --onefile --console --name KidsGuardProbe --paths ios --paths windows --collect-all pymobiledevice3 --collect-all iphone_backup_decrypt --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
       - name: Self test (offline)
         run: dist\KidsGuardProbe.exe --selftest
       - uses: actions/upload-artifact@v4

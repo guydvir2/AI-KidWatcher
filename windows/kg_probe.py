@@ -1,8 +1,10 @@
 """Kids Guard Windows probe (proof of concept).
 
-Answers one question: can a plain Windows PC, with only Apple's free "Apple Devices" app,
-pair a kid's iPhone once by USB and then read WhatsApp (groups + private, in + out) from a
-Wi-Fi backup, with no static IP?
+Answers one question: can a plain Windows PC, with NO Apple software, pair a kid's iPhone once
+by USB and then read WhatsApp (groups + private, in + out) from a Wi-Fi backup, with no static IP?
+
+USB pairing goes through a Microsoft-signed libusb-win32 filter driver (installed for the pairing,
+removed after) and our own small usbmuxd (kgmux.py). Wi-Fi scans find the phone by Bonjour.
 
 Double-click the exe and follow the menu. It shows counts only, never message text, and
 writes probe-report.txt next to the exe for you to send back. The backup is deleted after reading.
@@ -32,8 +34,13 @@ REPORT = HERE / "probe-report.txt"
 STATE = APP / "probe-state.json"
 PAIR_DIR = APP / "pair"
 
+RES = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+TOOLS = APP / "tools"
+MUX_PORT = 27116
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ios"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kg_ios  # noqa: E402  (shared WhatsApp reader)
+import kgmux  # noqa: E402
 
 lines = []
 
@@ -63,82 +70,135 @@ def save_state(st):
 
 # ------------------------------------------------------------------ steps
 
-async def list_devices():
-    from pymobiledevice3 import usbmux
-    try:
-        return await usbmux.list_devices()
-    except Exception as e:
-        raise RuntimeError(
-            "Can't reach Apple's device service. Install 'Apple Devices' from the Microsoft Store, "
-            f"open it once, then try again. ({type(e).__name__}: {e})")
+def tools():
+    """Copy the bundled driver files to a fixed place (needed again later for removal)."""
+    src = RES / "libusb-win32"
+    if src.exists() and not (TOOLS / "libusb-win32").exists():
+        shutil.copytree(src, TOOLS / "libusb-win32")
+    if (RES / "driver.ps1").exists():
+        TOOLS.mkdir(parents=True, exist_ok=True)
+        shutil.copy(RES / "driver.ps1", TOOLS / "driver.ps1")
+    return TOOLS
+
+
+def run_driver(action, admin):
+    import subprocess
+    t = tools()
+    logf = APP / f"driver-{action}.log"
+    logf.unlink(missing_ok=True)
+    ps1, lib = t / "driver.ps1", t / "libusb-win32"
+    if admin:
+        say("Windows will ask for admin permission: click Yes.")
+        inner = (f"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -Action {action} "
+                 f"-Tools \"{lib}\" -Log \"{logf}\"").replace("'", "''")
+        ps = f"Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '{inner}'"
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps])
+    else:
+        subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1),
+                        "-Action", action, "-Tools", str(lib), "-Log", str(logf)], capture_output=True)
+    text = logf.read_text(encoding="utf-8-sig") if logf.exists() else "(no output: admin prompt declined?)"
+    for line in text.splitlines():
+        say("  " + line)
+    if "FAILED" in text or not logf.exists():
+        raise RuntimeError(f"driver {action} did not finish")
+
+
+def libusb_dll():
+    arch = "arm64" if platform.machine().lower() in ("arm64", "aarch64") else "amd64"
+    return tools() / "libusb-win32" / "bin" / arch / "libusb0.dll"
+
+
+class UsbMux:
+    """Our own usbmuxd for the duration of a step."""
+
+    def __enter__(self):
+        t = kgmux.UsbTransport(dll_path=libusb_dll())
+        say(f"iPhone on USB via filter driver: {t.serial[:8]}… ({t.config_info})")
+        self.dev = kgmux.MuxDevice(t)
+        self.dev.start()
+        say(f"multiplexor handshake OK (protocol v{self.dev.version})")
+        self.srv = kgmux.MuxServer(self.dev, PAIR_DIR, port=MUX_PORT).start()
+        self.addr = f"127.0.0.1:{MUX_PORT}"
+        return self
+
+    def __exit__(self, *a):
+        self.srv.close()
+        self.dev.stop()
 
 
 async def step_check():
     say("== 1. Check ==")
-    devs = await list_devices()
-    say("Apple device service: OK")
-    if not devs:
-        say("No iPhone seen. Plug it in by USB and unlock it.")
-    for d in devs:
-        say(f"  iPhone {d.serial[:8]}…  via {d.connection_type}")
-    return devs
+    run_driver("status", admin=False)
+    try:
+        with UsbMux():
+            say("USB path: OK")
+    except Exception as e:
+        say(f"USB path not ready yet: {e}")
+
+
+async def step_driver_install():
+    say("== 2. Install USB driver ==")
+    run_driver("install", admin=True)
+    time.sleep(3)
 
 
 async def step_pair():
     from pymobiledevice3.lockdown import create_using_usbmux
     from pymobiledevice3.services.mobilebackup2 import Mobilebackup2Service
-    say("== 2. Pair (USB) ==")
-    devs = [d for d in await list_devices() if d.is_usb]
-    if not devs:
-        raise RuntimeError("No iPhone on USB. Plug it in, unlock it, and try again.")
-    dev = devs[0]
-    say("Tap 'Trust' on the iPhone and enter its passcode (you have 2 minutes).")
+    say("== 3. Pair (USB) ==")
     PAIR_DIR.mkdir(parents=True, exist_ok=True)
-    lockdown = await create_using_usbmux(serial=dev.serial, autopair=True, pair_timeout=120,
-                                         pairing_records_cache_folder=PAIR_DIR)
-    async with lockdown:
-        await lockdown.set_enable_wifi_connections(True)
-        say("Wi-Fi sync: ON")
-        info = {"udid": lockdown.udid, "name": lockdown.all_values.get("DeviceName"), "ios": lockdown.product_version}
-        say(f"Paired: {info['name']}  iOS {info['ios']}")
-        async with Mobilebackup2Service(lockdown) as bk:
-            already = await bk.get_will_encrypt()
-            st = state()
-            if already:
-                say("Backup encryption was already ON. Use that existing backup password in step 3.")
-            else:
-                pw = getpass.getpass("Choose a backup password (keep it, you'll need it later): ")
-                if not pw:
-                    raise RuntimeError("Empty password")
-                say("Turning on backup encryption. Confirm with the passcode on the phone if asked.")
-                with tempfile.TemporaryDirectory() as tmp:
-                    await bk.change_password(backup_directory=tmp, new=pw)
-                say("Backup encryption: ON")
+    with UsbMux() as mux:
+        say("Tap 'Trust' on the iPhone and enter its passcode (you have 2 minutes).")
+        lockdown = await create_using_usbmux(serial=mux.dev.serial, autopair=True, pair_timeout=120,
+                                             pairing_records_cache_folder=PAIR_DIR, usbmux_address=mux.addr)
+        async with lockdown:
+            await lockdown.set_enable_wifi_connections(True)
+            say("Wi-Fi sync: ON")
+            info = {"udid": lockdown.udid, "name": lockdown.all_values.get("DeviceName"),
+                    "ios": lockdown.product_version, "wifi_mac": lockdown.all_values.get("WiFiAddress")}
+            say(f"Paired: {info['name']}  iOS {info['ios']}")
+            async with Mobilebackup2Service(lockdown) as bk:
+                already = await bk.get_will_encrypt()
+                if already:
+                    say("Backup encryption was already ON. Use that existing backup password when scanning.")
+                else:
+                    pw = getpass.getpass("Choose a backup password (keep it, you'll need it later): ")
+                    if not pw:
+                        raise RuntimeError("Empty password")
+                    say("Turning on backup encryption. Confirm with the passcode on the phone if asked.")
+                    with tempfile.TemporaryDirectory() as tmp:
+                        await bk.change_password(backup_directory=tmp, new=pw)
+                    say("Backup encryption: ON")
+    st = state()
     st.update(info, paired_at=int(time.time()))
     save_state(st)
+    say(f"Pair record saved: {sorted(p.name for p in PAIR_DIR.glob('*.plist'))}")
+    say("Next: step 5 removes the USB driver (optional), then unplug and run step 4.")
 
 
-async def step_scan(prefer="Network"):
-    from pymobiledevice3.lockdown import create_using_usbmux
+async def step_scan():
+    from pymobiledevice3.lockdown import create_using_mobdev2
     from pymobiledevice3.services.mobilebackup2 import BackupSelection, Mobilebackup2Service
-    say(f"== 3. Scan ({'Wi-Fi' if prefer == 'Network' else 'USB'}) ==")
+    say("== 4. Scan over Wi-Fi (no Apple software) ==")
     st = state()
     if not st.get("udid"):
-        raise RuntimeError("Pair first (step 2).")
-    devs = [d for d in await list_devices() if d.serial == st["udid"]]
-    pick = next((d for d in devs if d.connection_type == prefer), None)
-    if not pick:
-        seen = ", ".join(d.connection_type for d in devs) or "nothing"
-        raise RuntimeError(f"iPhone not found via {prefer} (seen: {seen}). For Wi-Fi: unplug it, keep it on the "
-                           "same Wi-Fi as this PC, unlocked, and wait a minute.")
-    say(f"Found the iPhone via {pick.connection_type} (no IP needed).")
+        raise RuntimeError("Pair first (step 3).")
+    say("Looking for the iPhone on Wi-Fi (Bonjour). If Windows asks about the firewall, click Allow.")
+    lockdown = None
+    for attempt in range(3):
+        try:
+            lockdown = await create_using_mobdev2(udid=st["udid"], pair_records=PAIR_DIR, timeout=10)
+            break
+        except Exception as e:
+            say(f"  try {attempt + 1}: not found yet ({type(e).__name__})")
+    if lockdown is None:
+        raise RuntimeError("iPhone not found on Wi-Fi. Keep it unlocked, on the same Wi-Fi as this PC, and try again.")
+    say(f"Found the iPhone on Wi-Fi at {getattr(lockdown, 'hostname', '?')} (no IP was set).")
     pw = os.environ.get("IOS_BACKUP_PASSWORD") or getpass.getpass("Backup password: ")
     kg_ios.PASSWORD = pw
     work = Path(tempfile.mkdtemp(prefix="bk-", dir=str(APP)))
     t0 = time.time()
     try:
-        lockdown = await create_using_usbmux(serial=pick.serial, connection_type=pick.connection_type,
-                                             autopair=False, pairing_records_cache_folder=PAIR_DIR)
         async with lockdown:
             async with Mobilebackup2Service(lockdown) as bk:
                 last = [-10]
@@ -157,6 +217,11 @@ async def step_scan(prefer="Network"):
         shutil.rmtree(work, ignore_errors=True)
     st["last_scan"] = int(time.time())
     save_state(st)
+
+
+async def step_driver_remove():
+    say("== 5. Remove USB driver ==")
+    run_driver("remove", admin=True)
 
 
 def summarize(db, hours=24 * 7):
@@ -192,24 +257,47 @@ def selftest():
         con.commit(); con.close()
         msgs = summarize(db)
         assert len(msgs) == 3 and sum(m["fromMe"] for m in msgs) == 1 and sum(m["isGroup"] for m in msgs) == 1
-    try:
-        asyncio.run(list_devices())
-        say("device service reachable")
-    except RuntimeError as e:
-        assert "Apple Devices" in str(e)
-        say("device service missing: clean message OK")
+    # the mux against a simulated iPhone, through pymobiledevice3
+    from fake_device import FakeTransport
+    from pymobiledevice3 import usbmux
+    dev = kgmux.MuxDevice(FakeTransport())
+    dev.start(timeout=3)
+    srv = kgmux.MuxServer(dev, Path(tempfile.mkdtemp()), port=0).start()
+
+    async def tunnel():
+        addr = f"127.0.0.1:{srv.port}"
+        d = (await usbmux.list_devices(usbmux_address=addr))[0]
+        sock = await d.connect(62078, usbmux_address=addr)
+        loop = asyncio.get_running_loop()
+        await loop.sock_sendall(sock, b"hello" * 5000)
+        got = b""
+        while len(got) < 25000:
+            got += await asyncio.wait_for(loop.sock_recv(sock, 65536), 10)
+        sock.close()
+        return got
+    assert asyncio.run(tunnel()) == b"HELLO" * 5000
+    srv.close(); dev.stop()
+    say("mux tunnel OK")
+    if (RES / "libusb-win32" / "bin" / "libusb0.cat").exists():
+        say("driver files bundled OK")
+    import usb.backend.libusb0  # noqa: F401  (bundled)
+    if os.name == "nt":
+        run_driver("status", admin=False)  # read-only PowerShell check
+        be = usb.backend.libusb0.get_backend(find_library=lambda _: str(libusb_dll()))
+        say(f"libusb0.dll loads: {be is not None}")
     say("SELFTEST OK")
 
 
 # ------------------------------------------------------------------ menu
 
 MENU = """
-Kids Guard probe
-  1  Check     (is Apple's device service there? which iPhones are seen?)
-  2  Pair      (USB, once: Trust + Wi-Fi sync + backup encryption)
-  3  Scan over Wi-Fi   (unplug the phone first)
-  4  Scan over USB     (if Wi-Fi fails, to compare)
-  5  Save report and exit
+Kids Guard probe (no Apple software)
+  1  Check               (how Windows sees the iPhone)
+  2  Install USB driver  (admin prompt, phone plugged in and unlocked)
+  3  Pair                (USB, once: Trust + Wi-Fi sync + backup encryption)
+  4  Scan over Wi-Fi     (unplug the phone first)
+  5  Remove USB driver   (admin prompt, undoes step 2)
+  6  Save report and exit
 """
 
 
@@ -217,11 +305,11 @@ def main():
     if "--selftest" in sys.argv:
         selftest()
         return
-    steps = {"1": step_check, "2": step_pair, "3": lambda: step_scan("Network"), "4": lambda: step_scan("USB")}
+    steps = {"1": step_check, "2": step_driver_install, "3": step_pair, "4": step_scan, "5": step_driver_remove}
     while True:
         print(MENU)
-        choice = input("Choose 1-5: ").strip()
-        if choice == "5" or choice == "":
+        choice = input("Choose 1-6: ").strip()
+        if choice == "6" or choice == "":
             save_report()
             input("Press Enter to close.")
             return
