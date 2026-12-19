@@ -60,8 +60,9 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.6.1"
+VERSION = "0.7.0"
 CHANGES = [
+    ("0.7.0", "Tray icon next to the clock: open, scan all now, quit. A red dot shows open alerts."),
     ("0.6.1", "Fix: update check, Telegram and AI failed with 'certificate verify failed' on some PCs."),
     ("0.6.0", "New dashboard (overview numbers, charts per kid, alert table). Daily check-in: the app beeps you "
               "(PC + Telegram) to type the iPhone passcode, waits up to 30 min, reminds once, logs skipped."),
@@ -908,12 +909,82 @@ def selftest():
         assert b"Kids Guard" in page and st["version"] == VERSION and st["phones"][0]["kid"] == "Test"
         srv.shutdown()
         P.say("web page + API OK")
+    tray_image(3).save(Path(tempfile.gettempdir()) / "kg-tray.png")  # PIL is bundled, icon draws
+    if os.name == "nt":
+        import pystray  # noqa: F401  (win32 backend loads)
+        P.say("tray icon OK")
     import certifi
     P.say(f"certificates bundled: {Path(certifi.where()).exists()}")
     u = check_update()  # live HTTPS to GitHub (informational: CI may be rate limited)
     P.say(f"update check: latest={u.get('latest')} error={u.get('error')}")
     STORE = real
     P.say("APP SELFTEST OK")
+
+
+# ------------------------------------------------------------------ tray icon
+
+def tray_image(alerts=0, size=64):
+    """A shield; a red dot when there are open alerts."""
+    from PIL import Image, ImageDraw
+    im = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    w = size
+    shield = [(w * .5, w * .06), (w * .88, w * .2), (w * .84, w * .58), (w * .5, w * .94), (w * .16, w * .58), (w * .12, w * .2)]
+    d.polygon(shield, fill=(59, 130, 246, 255))
+    d.line([(w * .32, w * .5), (w * .45, w * .64), (w * .7, w * .36)], fill=(255, 255, 255, 255), width=max(2, w // 12))
+    if alerts:
+        r = w * .2
+        d.ellipse([w - 2 * r - 1, 1, w - 1, 2 * r + 1], fill=(242, 95, 92, 255), outline=(255, 255, 255, 255), width=2)
+    return im
+
+
+TRAY_TXT = {"en": ("Open Kids Guard", "Scan all now", "Quit Kids Guard", "{n} open alerts"),
+            "he": ("פתח את Kids Guard", "סרוק את כולם עכשיו", "צא מ-Kids Guard", "{n} התראות פתוחות")}
+
+
+def run_tray(url):
+    """Blocks (runs on the main thread). Returns False if no tray is possible here."""
+    try:
+        import pystray
+    except Exception as e:
+        P.say(f"tray not available: {e}")
+        return False
+    txt = TRAY_TXT[STORE.settings().get("lang", "en")]
+
+    def scan_all(icon=None, item=None):
+        for p in STORE.phones():
+            if not JOBS.busy(p["id"]):
+                JOBS.add(f"Scan {p['id']}", lambda pid=p["id"]: scan_phone(pid), phone=p["id"])
+        webbrowser.open(url)
+
+    def quit_(icon, item=None):
+        icon.visible = False
+        icon.stop()
+        os._exit(0)
+    icon = pystray.Icon("KidsGuard", tray_image(), "Kids Guard", menu=pystray.Menu(
+        pystray.MenuItem(txt[0], lambda icon, item: webbrowser.open(url), default=True),
+        pystray.MenuItem(txt[1], scan_all),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem(txt[2], quit_)))
+
+    def watch(icon):
+        icon.visible = True
+        last = None
+        while True:
+            try:
+                n = len(STORE.events(limit=1000, kind="alert"))
+                waiting = [p for p in STORE.phones() if p.get("checkin")]
+                state = (n, len(waiting))
+                if state != last:
+                    last = state
+                    icon.icon = tray_image(n)
+                    tip = "Kids Guard" + (" · " + TRAY_TXT[STORE.settings().get("lang", "en")][3].format(n=n) if n else "")
+                    icon.title = tip[:120]
+            except Exception as e:
+                P.say(f"tray: {e}")
+            time.sleep(5)
+    icon.run(setup=watch)
+    return True
 
 
 # ------------------------------------------------------------------ main
@@ -943,8 +1014,9 @@ def main():
     threading.Thread(target=update_checker, daemon=True, name="update").start()
     if "--background" not in sys.argv and "--after-update" not in sys.argv:
         webbrowser.open(url)
-    while True:
-        time.sleep(3600)
+    if not run_tray(url):
+        while True:
+            time.sleep(3600)
 
 
 if __name__ == "__main__":
