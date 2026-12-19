@@ -44,11 +44,42 @@ import kg_ios  # noqa: E402  (shared WhatsApp reader)
 import kgmux  # noqa: E402
 
 lines = []
-for _s in (sys.stdout, sys.stderr):
-    try:
-        _s.reconfigure(encoding="utf-8", errors="replace")
-    except Exception:
-        pass
+class SafeConsole:
+    """stdout/stderr that reopen the console if something (a child process or a DLL) breaks the handle."""
+
+    def __init__(self, stream, name):
+        self.s, self.name = stream, name
+        try:
+            self.s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+    def _reopen(self):
+        self.s = open("CONOUT$", "w", encoding="utf-8", errors="replace", buffering=1)
+
+    def write(self, text):
+        try:
+            return self.s.write(text)
+        except (OSError, ValueError) as e:
+            if os.name != "nt":
+                raise
+            if _logf:
+                _logf.write(f"  [console] {self.name} broke ({e}); reopened\n")
+            self._reopen()
+            return self.s.write(text)
+
+    def flush(self):
+        try:
+            self.s.flush()
+        except (OSError, ValueError):
+            pass
+
+    def __getattr__(self, a):
+        return getattr(self.s, a)
+
+
+sys.stdout = SafeConsole(sys.stdout, "stdout")
+sys.stderr = SafeConsole(sys.stderr, "stderr")
 _logf = None
 
 
@@ -160,14 +191,29 @@ class UsbMux:
         self.dev.stop()
 
 
+def console_probe(where):
+    """Log whether the raw console handle still works (to find what breaks it)."""
+    try:
+        sys.stdout.s.write("")
+        sys.stdout.s.flush()
+        os.write(1, b"")
+        ok = "ok"
+    except Exception as e:
+        ok = f"BROKEN: {e}"
+    if _logf:
+        _logf.write(f"  [console] {where}: {ok}\n")
+
+
 async def step_check():
     say("== 1. Check ==")
     run_driver("status", admin=False)
+    console_probe("after PowerShell")
     try:
         with UsbMux():
             say("USB path: OK")
     except Exception as e:
         say(f"USB path not ready yet: {e}")
+    console_probe("after USB")
 
 
 async def step_driver_install():
