@@ -22,9 +22,38 @@ categories:
     label: "Grooming / sexual"
     label_he: "פיתוי / מיני"
     severity: high
-    keywords: [send pics, send a pic, send photo, nudes, naked, are you alone, how old are you, webcam,
-               delete this chat, delete the messages,
-               תשלחי תמונה, תשלח תמונה, ערומה, עירום, את לבד, אתה לבד, בת כמה את, בן כמה אתה, תמחקי את השיחה, תמחק את השיחה]
+    keywords: [nudes, naked, are you alone, how old are you, webcam, delete this chat, delete the messages,
+               dont tell anyone, don't tell anyone, our little secret, you are so mature, you're so mature,
+               ערומה, עירום, את לבד, אתה לבד, בת כמה את, בן כמה אתה, תמחקי את השיחה, תמחק את השיחה,
+               אל תספרי לאף אחד, אל תספר לאף אחד, את כל כך בוגרת, אתה כל כך בוגר]
+  photo_request:
+    label: "Asking for photos / video"
+    label_he: "בקשת תמונות / וידאו"
+    severity: high
+    keywords: [send pics, send a pic, send photo, send me a photo, send me a picture, send a picture of you,
+               show me your body, take off your shirt, without clothes, in your underwear, video call alone,
+               turn on your camera, private pic, private photo,
+               תשלחי תמונה, תשלח תמונה, תשלחי לי תמונה, תשלח לי תמונה, תצלמי את עצמך, תצלם את עצמך,
+               בלי חולצה, בלי בגדים, בתחתונים, תדליקי מצלמה, תדליק מצלמה, תמונה פרטית, שיחת וידאו לבד]
+  seduction:
+    label: "Flattery / seduction"
+    label_he: "חנופה / פיתוי"
+    severity: medium
+    keywords: [you are so beautiful, you're so beautiful, you are so hot, you're hot, sexy, i want you,
+               be my girlfriend, be my boyfriend, i'll buy you, ill buy you, i will pay you, gift for you,
+               את כל כך יפה, את חתיכה, את סקסית, אתה סקסי, אני רוצה אותך, תהיי החברה שלי, אני אקנה לך, אשלם לך, מתנה בשבילך]
+  porn:
+    label: "Pornography"
+    label_he: "פורנוגרפיה"
+    severity: high
+    keywords: [porn, porno, pornhub, xvideos, xnxx, xxx, onlyfans, nsfw, sex video, sex tape, nude video,
+               פורנו, פורן, סרטון סקס, סרט כחול, סרטים כחולים, אונלי פאנס, אונליפאנס]
+  curses:
+    label: "Curses / swearing"
+    label_he: "קללות"
+    severity: medium
+    keywords: [fuck, fucking, fuck you, motherfucker, bitch, slut, whore, asshole, dickhead, cunt, bastard,
+               בן זונה, בת זונה, זונה, שרמוטה, כוס אמא, כוס אמק, כוסית, מניאק, יא חרא, חרא עליך, מזדיין, לך תזדיין, לכי תזדייני, יא בהמה, טמבל, דביל]
   bullying:
     label: "Bullying / threats"
     label_he: "בריונות / איומים"
