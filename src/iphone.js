@@ -3,7 +3,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
-import { telegram } from './notify.js';
+import { notify } from './events.js';
 import { Processor } from './processor.js';
 
 export function runPy(args, { onLog, timeoutMs = 2 * 3600 * 1000 } = {}) {
@@ -52,8 +52,9 @@ export class IphoneSource {
     this.busy = null; this.progress = '';
     this.last = { at: Date.now(), ok: r.ok, text: r.ok ? `Paired ${r.name || ''} (iOS ${r.ios})` : r.error };
     if (r.ok) {
-      telegram(`✅ ${this.kid.name}: iPhone paired. Nightly scans at ${config.ios.scanTime}.` +
-        (r.encryptionWasOn ? '\nBackup encryption was already on: IOS_BACKUP_PASSWORD must be that existing password.' : ''));
+      notify({ kind: 'info', kid: this.kid, title: `✅ ${this.kid.name}: iPhone paired`,
+        text: `Nightly scans at ${config.ios.scanTime}.` +
+          (r.encryptionWasOn ? ' Backup encryption was already on: IOS_BACKUP_PASSWORD must be that existing password.' : '') });
     }
     return r;
   }
@@ -73,8 +74,13 @@ export class IphoneSource {
       this.retries = 0; this.nextRetryAt = null;
       this.last = { at: Date.now(), ok: true, text: `${r.messages.length} new messages, ${alerts} alerts, ${Math.round(r.seconds / 60)} min` };
       if (config.ios.summary || r.baseline) {
-        telegram(`📱 ${this.kid.name}: scan done. ${r.messages.length} new messages, ${alerts} alerts.` +
-          (r.baseline ? ` (first scan: last ${config.ios.firstScanHours} h only)` : ''));
+        notify({ kind: 'summary', kid: this.kid, title: `📱 ${this.kid.name}: scan done`,
+          text: `${r.messages.length} new messages, ${alerts} alerts.` +
+            (r.baseline ? ` (first scan: last ${config.ios.firstScanHours} h only)` : ''),
+          messages: r.messages.length, alerts, groups: new Set(r.messages.filter((m) => m.isGroup).map((m) => m.chatId)).size,
+          privates: new Set(r.messages.filter((m) => !m.isGroup).map((m) => m.chatId)).size },
+          `📱 ${this.kid.name}: scan done. ${r.messages.length} new messages, ${alerts} alerts.` +
+            (r.baseline ? ` (first scan: last ${config.ios.firstScanHours} h only)` : ''));
       }
     } else {
       this.last = { at: Date.now(), ok: false, text: r.error };
@@ -82,7 +88,8 @@ export class IphoneSource {
         this.retries++;
         this.nextRetryAt = Date.now() + 30 * 60000;
       } else if (auto) {
-        telegram(`⚠️ ${this.kid.name}: nightly iPhone scan failed: ${r.error}\nIs the phone on home Wi-Fi? Check ${config.publicUrl}`);
+        notify({ kind: 'error', kid: this.kid, title: `⚠️ ${this.kid.name}: nightly iPhone scan failed`,
+          text: `${r.error}. Is the phone on home Wi-Fi?` }, `⚠️ ${this.kid.name}: nightly iPhone scan failed: ${r.error}\nIs the phone on home Wi-Fi? Check ${config.publicUrl}`);
         this.retries = 0; this.nextRetryAt = null;
       }
     }

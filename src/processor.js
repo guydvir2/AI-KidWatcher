@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { config } from './config.js';
 import { evaluate } from './rules.js';
-import { telegram, formatAlert } from './notify.js';
+import { formatAlert } from './notify.js';
+import { notify } from './events.js';
 import { geminiCheck } from './gemini.js';
 
 export class Processor {
@@ -66,7 +67,15 @@ export class Processor {
     }
     this.cooldown.set(key, now);
     this.alertsSent++;
-    await telegram(formatAlert({ kid: this.kid, chatName: m.chatName, isGroup: m.isGroup, fromMe: m.fromMe,
+    const snip = text.length > config.snippetChars ? text.slice(0, config.snippetChars) + '…' : text;
+    await notify({
+      kind: 'alert', kid: this.kid, severity: result.severity,
+      title: `${this.kid.name}: ${result.hits.map((h) => h.label).join(', ')}`,
+      categories: result.hits.map((h) => ({ id: h.id, label: h.label, kw: h.kw })),
+      chat: m.chatName, isGroup: !!m.isGroup, fromMe: !!m.fromMe,
+      who: m.fromMe ? this.kid.name : (m.sender || 'Someone'), text: snip,
+      sentAt: m.ts ? m.ts * 1000 : null, ai: ai ? ai.reason : null,
+    }, formatAlert({ kid: this.kid, chatName: m.chatName, isGroup: m.isGroup, fromMe: m.fromMe,
       sender: m.sender, text, result, ai, ts: m.delayed ? m.ts : null }));
     return true;
   }

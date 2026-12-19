@@ -1,7 +1,9 @@
 # Kids Guard
 
 WhatsApp safety alerts for kids. It runs as one Docker container on docker-host, by default on
-port 8100 (`HOST_PORT`). Alerts go to **Telegram**. By default nothing is stored, so it is alerts only.
+port 8100 (`HOST_PORT`). Alerts and nightly scan summaries show **on the web page**. **Telegram** is an optional copy.
+Only alerts are stored (the flagged message snippet), for `EVENTS_KEEP_DAYS` (default 30), and the page has a Clear button.
+Normal messages are never stored.
 
 There are two sources. Use either one or both:
 
@@ -52,12 +54,12 @@ The iPhone source has **no** ban risk, because it only reads the phone's own bac
 
 ## Setup common to both
 
-1. **Telegram bot:** in Telegram, message @BotFather, send `/newbot` and copy the token. Send your bot any
+1. **Telegram bot (optional):** in Telegram, message @BotFather, send `/newbot` and copy the token. Send your bot any
    message, then open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `chat.id`.
 2. **Portainer:** go to Stacks, then Add stack, then Repository. Use `https://github.com/guydvir2/AI-KidWatcher`,
    reference `refs/heads/main`, compose path `docker-compose.yml`.
-3. **Variables:** `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `AUTH_PASS` (the page password), and `HOST_PORT`
-   if 8100 is taken.
+3. **Variables:** `AUTH_PASS` (the page password), `HOST_PORT` if 8100 is taken, and optionally
+   `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`.
 4. Open `http://192.168.30.12:8100` and press **Send test alert**.
 
 ## How alerts are decided
@@ -71,7 +73,10 @@ with a severity:
 - The same chat and category gets at most one alert every 10 minutes (`ALERT_COOLDOWN_MIN`).
 - The kid's own messages are checked too, which matters most for self-harm.
 
-To change the rules, put your own copy at `/data/rules.yml` in the volume, then press **Reload rules**.
+**Rules tab on the page:** every built-in word is listed, so parents can see exactly what is checked. Parents can
+add their own words to any category, or add their own category with a severity. Their additions are kept in
+`/data/rules-custom.json` and work from the next message. Built-in words can't be removed from the page.
+To replace the built-in list completely, put your own copy at `/data/rules.yml` and press **Reload rules file**.
 
 ## Optional: Gemini second opinion (off)
 
