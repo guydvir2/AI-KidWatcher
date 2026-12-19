@@ -145,6 +145,9 @@ def tools():
     return TOOLS
 
 
+NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # child gets its own hidden console, never shares ours
+
+
 def run_driver(action, admin):
     import subprocess
     t = tools()
@@ -156,11 +159,12 @@ def run_driver(action, admin):
         inner = (f"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -Action {action} "
                  f"-Tools \"{lib}\" -Log \"{logf}\"").replace("'", "''")
         ps = f"Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '{inner}'"
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps], stdin=subprocess.DEVNULL)
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], stdin=subprocess.DEVNULL,
+                       capture_output=True, creationflags=NO_WINDOW)
     else:
         subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1),
                         "-Action", action, "-Tools", str(lib), "-Log", str(logf)],
-                       stdin=subprocess.DEVNULL, capture_output=True)
+                       stdin=subprocess.DEVNULL, capture_output=True, creationflags=NO_WINDOW)
     text = logf.read_text(encoding="utf-8-sig") if logf.exists() else "(no output: admin prompt declined?)"
     for line in text.splitlines():
         say("  " + line)
@@ -194,9 +198,8 @@ class UsbMux:
 def console_probe(where):
     """Log whether the raw console handle still works (to find what breaks it)."""
     try:
-        sys.stdout.s.write("")
+        sys.stdout.s.write(" \n")  # a real write: empty ones don't reach the OS
         sys.stdout.s.flush()
-        os.write(1, b"")
         ok = "ok"
     except Exception as e:
         ok = f"BROKEN: {e}"
