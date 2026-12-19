@@ -125,10 +125,11 @@ def run_driver(action, admin):
         inner = (f"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -Action {action} "
                  f"-Tools \"{lib}\" -Log \"{logf}\"").replace("'", "''")
         ps = f"Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '{inner}'"
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps])
+        subprocess.run(["powershell", "-NoProfile", "-Command", ps], stdin=subprocess.DEVNULL)
     else:
         subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ps1),
-                        "-Action", action, "-Tools", str(lib), "-Log", str(logf)], capture_output=True)
+                        "-Action", action, "-Tools", str(lib), "-Log", str(logf)],
+                       stdin=subprocess.DEVNULL, capture_output=True)
     text = logf.read_text(encoding="utf-8-sig") if logf.exists() else "(no output: admin prompt declined?)"
     for line in text.splitlines():
         say("  " + line)
@@ -334,6 +335,17 @@ Kids Guard probe (no Apple software)
 """
 
 
+def ask(prompt):
+    """input() that survives a console whose stdin pipe was broken by a child process."""
+    try:
+        return input(prompt)
+    except OSError:
+        if os.name == "nt":
+            sys.stdin = open("CONIN$", "r", encoding="utf-8", errors="replace")
+            return input(prompt)
+        raise
+
+
 def main():
     if "--selftest" in sys.argv:
         selftest()
@@ -342,7 +354,7 @@ def main():
     steps = {"1": step_check, "2": step_driver_install, "3": step_pair, "4": step_scan, "5": step_driver_remove}
     while True:
         print(MENU)
-        choice = input("Choose 1-6: ").strip()
+        choice = ask("Choose 1-6: ").strip()
         if choice == "6" or choice == "":
             save_report()
             return
@@ -368,6 +380,6 @@ if __name__ == "__main__":
             _logf.write(traceback.format_exc())
     if "--selftest" not in sys.argv:
         try:
-            input("Press Enter to close.")
+            ask("Press Enter to close.")
         except BaseException:
             pass
