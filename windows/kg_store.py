@@ -27,6 +27,8 @@ DEFAULT_SETTINGS = {
     "keep_days": 30,
     "first_scan_days": 7,
     "autostart": False,
+    "lang": "en",                  # en | he
+    "auto_update": True,           # check GitHub for a new version
 }
 SECRET_KEYS = {"ai_key", "telegram_token"}
 
@@ -117,8 +119,10 @@ class Store:
                     raise ValueError("unknown AI provider")
                 elif k in ("keep_days", "first_scan_days"):
                     v = max(1, min(365, int(v)))
-                elif k == "autostart":
+                elif k in ("autostart", "auto_update"):
                     v = bool(v)
+                elif k == "lang" and v not in ("en", "he"):
+                    raise ValueError("unknown language")
                 else:
                     v = str(v).strip()[:200]
                 s[k] = v
@@ -170,6 +174,15 @@ class Store:
                     return p
         raise KeyError("no such phone")
 
+    def add_history(self, pid, entry, keep=30):
+        """One line per scan: {at, ok, secs, messages, alerts, chats, text}."""
+        with _lock:
+            p = next((p for p in self._read(self.f_phones, []) if p["id"] == pid), None)
+            if p is None:
+                return
+            hist = ([dict(entry, at=int(time.time()))] + (p.get("history") or []))[:keep]
+            self.update_phone(pid, history=hist)
+
     def remove_phone(self, pid):
         with _lock:
             ps = self._read(self.f_phones, [])
@@ -196,15 +209,33 @@ class Store:
         if len(kept) != len(lines):
             self.f_events.write_text("".join(x + "\n" for x in kept), encoding="utf-8")
 
-    def events(self, limit=200, kid=None, kind=None):
+    def _all_events(self):
+        lines = self.f_events.read_text(encoding="utf-8").splitlines() if self.f_events.exists() else []
+        return [json.loads(x) for x in lines if x.strip()]
+
+    def events(self, limit=200, kid=None, kind=None, dismissed=False):
+        """dismissed=False: the feed (hidden ones left out). True: the full log."""
         with _lock:
-            lines = self.f_events.read_text(encoding="utf-8").splitlines() if self.f_events.exists() else []
-        evs = [json.loads(x) for x in lines if x.strip()]
+            evs = self._all_events()
+        if not dismissed:
+            evs = [e for e in evs if not e.get("dismissed")]
         if kid:
             evs = [e for e in evs if e.get("phone") == kid]
         if kind:
             evs = [e for e in evs if e.get("kind") == kind]
         return list(reversed(evs))[:limit]
+
+    def dismiss(self, eid=None):
+        """Hide one event (or all, eid=None) from the feed. It stays in the log until keep_days."""
+        with _lock:
+            evs = self._all_events()
+            n = 0
+            for e in evs:
+                if (eid is None or e["id"] == eid) and not e.get("dismissed"):
+                    e["dismissed"] = int(time.time() * 1000)
+                    n += 1
+            self.f_events.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in evs), encoding="utf-8")
+        return n
 
     def clear_events(self):
         with _lock:
@@ -226,15 +257,15 @@ class Store:
         doc, c = self.rules_doc(), self.custom()
         cats = []
         for cid, cat in (doc.get("categories") or {}).items():
-            cats.append({"id": cid, "label": cat.get("label", cid), "severity": cat.get("severity", "medium"),
-                         "custom": False,
+            cats.append({"id": cid, "label": cat.get("label", cid), "label_he": cat.get("label_he") or cat.get("label", cid),
+                         "severity": cat.get("severity", "medium"), "custom": False,
                          "keywords": [{"kw": k, "custom": False} for k in cat.get("keywords") or []]
                          + [{"kw": k, "custom": True} for k in c["keywords"].get(cid, [])]})
         for cid, cat in c["categories"].items():
             if cid in (doc.get("categories") or {}):
                 continue
-            cats.append({"id": cid, "label": cat.get("label", cid), "severity": cat.get("severity", "medium"),
-                         "custom": True, "keywords": [{"kw": k, "custom": True} for k in cat.get("keywords") or []]})
+            cats.append({"id": cid, "label": cat.get("label", cid), "label_he": cat.get("label", cid),
+                         "severity": cat.get("severity", "medium"), "custom": True, "keywords": [{"kw": k, "custom": True} for k in cat.get("keywords") or []]})
         return cats
 
     def edit_rules(self, op):

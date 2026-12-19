@@ -41,7 +41,14 @@ import kg_rules  # noqa: E402
 import kg_ai  # noqa: E402
 from kg_store import Store  # noqa: E402
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
+CHANGES = [
+    ("0.5.0", "Hebrew/English, one scan bar with time left, scan history per kid, edit name + password, "
+              "dismiss alerts (kept in the log), update from GitHub, no firewall question."),
+    ("0.4.0", "First all-in-one app: phones, alerts, rules, AI engine, nightly scan."),
+]
+REPO = "guydvir2/AI-KidWatcher"
+CHANNEL = "app-latest"
 PORT = int(os.environ.get("KG_PORT", "8765"))
 APP = P.APP
 P.REPORT = APP / "kidsguard.log"
@@ -136,6 +143,20 @@ def notify(event, tg_text=None):
 # ------------------------------------------------------------------ the check (rules / AI)
 
 SEV_ICON = {"high": "🔴", "medium": "🟠", "low": "🟡"}
+REASON = {
+    "en": {"not_found": "the iPhone was not on the home Wi-Fi", "locked": "nobody typed the passcode on the iPhone",
+           "bad_password": "the backup password is wrong"},
+    "he": {"not_found": "האייפון לא היה מחובר ל-Wi-Fi של הבית", "locked": "אף אחד לא הקליד את קוד הנעילה באייפון",
+           "bad_password": "סיסמת הגיבוי שגויה"},
+}
+TG = {  # Telegram texts, in the parent's language
+    "en": {"kid_wrote": "{kid} wrote", "wrote": "{who} wrote", "someone": "Someone", "group": "group",
+           "private": "private", "test": "✅ Kids Guard test: alerts will arrive here.",
+           "failed": "⚠️ Kids Guard: could not scan {kid}'s iPhone: {why}"},
+    "he": {"kid_wrote": "{kid} כתב/ה", "wrote": "{who} כתב/ה", "someone": "מישהו", "group": "קבוצה",
+           "private": "פרטי", "test": "✅ בדיקת Kids Guard: ההתראות יגיעו לכאן.",
+           "failed": "⚠️ Kids Guard: לא הצלחתי לסרוק את האייפון של {kid}: {why}"},
+}
 RANK = kg_rules.RANK
 
 
@@ -183,7 +204,7 @@ def process(phone, db, now=None):
     alerts, dismissed = [], 0
     for i, m in enumerate(msgs):
         r, a = rule_res[i], ai.get(i)
-        cats = [{"label": h["label"], "kw": h["kw"]} for h in r["hits"]]
+        cats = [{"label": h["label"], "label_he": h.get("label_he") or h["label"], "kw": h["kw"]} for h in r["hits"]]
         sev = r["severity"] if r["alert"] else None
         if engine == "rules+ai" and r["alert"] and a and not a["risky"] and r["severity"] != "high":
             dismissed += 1  # AI says false alarm (high always goes through)
@@ -192,21 +213,23 @@ def process(phone, db, now=None):
             if not sev or RANK[a["severity"]] > RANK[sev]:
                 sev = a["severity"]
             if not r["alert"]:
-                cats = [{"label": a["category"], "kw": None}]
+                cats = [{"label": a["category"], "label_he": a["category"], "kw": None}]
         if not sev:
             continue
         alerts.append((m, sev, cats, a))
 
     kid = phone.get("kid") or phone.get("name") or "Kid"
+    t = TG[s.get("lang", "en")]
+    lk = "label_he" if s.get("lang") == "he" else "label"
     for m, sev, cats, a in alerts:
-        who = f"{kid} wrote" if m["fromMe"] else f"{m['sender'] or 'Someone'} wrote"
-        where = f"{m['chatName']} ({'group' if m['isGroup'] else 'private'})"
+        who = t["kid_wrote"].format(kid=kid) if m["fromMe"] else t["wrote"].format(who=m["sender"] or t["someone"])
+        where = f"{m['chatName']} ({t['group'] if m['isGroup'] else t['private']})"
         title = f"{kid}: {', '.join(c['label'] for c in cats)}"
         notify({"kind": "alert", "phone": phone["id"], "kid": kid, "severity": sev, "title": title,
                 "chat": m["chatName"], "isGroup": m["isGroup"], "fromMe": m["fromMe"], "who": m["sender"],
                 "text": m["text"][:600], "categories": cats, "ai": a["reason"] if a else None,
                 "sentAt": m["ts"] * 1000},
-               f"{SEV_ICON.get(sev, '')} Kids Guard: {title}\n{where}\n{who}: {m['text'][:400]}"
+               f"{SEV_ICON.get(sev, '')} Kids Guard: {kid}: {', '.join(c[lk] for c in cats)}\n{where}\n{who}: {m['text'][:400]}"
                + (f"\nAI: {a['reason']}" if a and a.get("reason") else ""))
 
     c = Counter((m["isGroup"], m["fromMe"]) for m in msgs)
@@ -296,6 +319,15 @@ async def _with_unlock(call):
     raise RuntimeError("The iPhone stayed locked. Unlock it and try again.")
 
 
+def _progress(pid, stage, pct, t0, expected):
+    """One bar for the whole scan: find 0-5, backup 5-85, read 85-92, check 92-100."""
+    elapsed = time.time() - t0
+    eta = max(5, int(expected - elapsed)) if pct < 100 else 0
+    if pct > 10:  # better guess once we are going
+        eta = max(5, int(elapsed / (pct / 100) - elapsed))
+    STORE.update_phone(pid, state="scan", progress={"stage": stage, "pct": int(pct), "eta": eta})
+
+
 async def scan_phone(pid):
     from pymobiledevice3.lockdown import create_using_mobdev2
     from pymobiledevice3.services.mobilebackup2 import BackupSelection, Mobilebackup2Service
@@ -303,8 +335,10 @@ async def scan_phone(pid):
     if not phone:
         raise RuntimeError("phone was removed")
     kid = phone.get("kid") or phone.get("name")
-    STORE.update_phone(pid, state="scan", progress="Looking for the iPhone on Wi-Fi")
     t0 = time.time()
+    expected = phone.get("last_secs") or 300
+    _progress(pid, "find", 1, t0, expected)
+    summ = None
     try:
         P.say(f"Scanning {kid}'s iPhone. Looking for it on Wi-Fi…")
         lockdown = None
@@ -315,8 +349,9 @@ async def scan_phone(pid):
             except Exception as e:
                 P.say(f"  try {attempt + 1}: not found yet ({type(e).__name__})")
         if lockdown is None:
-            raise RuntimeError("iPhone not found on Wi-Fi (is it on the home Wi-Fi?)")
-        P.say(f"Found it at {getattr(lockdown, 'hostname', '?')}. Backing up WhatsApp only…")
+            raise RuntimeError("not_found")
+        P.say(f"Found it at {getattr(lockdown, 'hostname', '?')}. The iPhone asks for its passcode: type it there.")
+        _progress(pid, "passcode", 5, t0, expected)
         work = Path(tempfile.mkdtemp(prefix="bk-", dir=str(APP)))
         try:
             async with lockdown:
@@ -324,33 +359,45 @@ async def scan_phone(pid):
                     last = [-10]
 
                     def progress(p):
+                        _progress(pid, "backup", 5 + p * 0.8, t0, expected)
                         if p - last[0] >= 10:
                             last[0] = p
                             P.say(f"  backup {p:.0f}%")
-                            STORE.update_phone(pid, progress=f"Backup {p:.0f}%")
                     keep = Mobilebackup2Service.selection_filter_callback(BackupSelection.WHATSAPP.rules())
                     try:
                         await bk.backup(full=True, backup_directory=work, filter_callback=keep,
                                         progress_callback=progress)
                     except Exception as e:
                         if "208" in str(e) or "locked" in str(e).lower():
-                            raise RuntimeError("The iPhone refused because it is locked.")
+                            raise RuntimeError("locked")
                         raise
             P.say(f"Backup done in {int(time.time() - t0)} s. Reading WhatsApp…")
-            STORE.update_phone(pid, progress="Checking messages")
+            _progress(pid, "read", 85, t0, expected)
             kg_ios.PASSWORD = phone["password"]
             with tempfile.TemporaryDirectory(dir=str(APP)) as tmp:
-                db = kg_ios.extract_whatsapp(work / phone["udid"], tmp)
+                try:
+                    db = kg_ios.extract_whatsapp(work / phone["udid"], tmp)
+                except Exception as e:
+                    if "WhatsApp database not in backup" in str(e):
+                        raise
+                    raise RuntimeError("bad_password") from e
+                _progress(pid, "check", 92, t0, expected)
                 summ = process(STORE.phone(pid), db)
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        P.say(f"Done: {summ['messages']} new messages, {summ['alerts']} alerts.")
-        STORE.update_phone(pid, state="paired", progress=None, last_scan=int(time.time()),
-                           last={"ok": True, "text": f"{summ['messages']} new messages, {summ['alerts']} alerts"},
+        secs = int(time.time() - t0)
+        P.say(f"Done in {secs} s: {summ['messages']} new messages, {summ['alerts']} alerts.")
+        STORE.update_phone(pid, state="paired", progress=None, last_scan=int(time.time()), last_secs=secs,
+                           last={"ok": True, "code": "ok", "messages": summ["messages"], "alerts": summ["alerts"]},
                            retries=0, retry_at=None)
+        STORE.add_history(pid, {"ok": True, "secs": secs, "messages": summ["messages"], "alerts": summ["alerts"],
+                                "chats": summ["chats"], "high": summ["high"], "medium": summ["medium"],
+                                "low": summ["low"]})
     except BaseException as e:
+        code = str(e) if str(e) in ("not_found", "locked", "bad_password") else "error"
         STORE.update_phone(pid, state="paired", progress=None, last_try=int(time.time()),
-                           last={"ok": False, "text": str(e)[:200]})
+                           last={"ok": False, "code": code, "text": str(e)[:200]})
+        STORE.add_history(pid, {"ok": False, "secs": int(time.time() - t0), "code": code, "text": str(e)[:200]})
         raise
 
 
@@ -431,9 +478,12 @@ def _scan_with_retry(pid):
             if p and (p.get("retries") or 0) < RETRIES:
                 STORE.update_phone(pid, retries=(p.get("retries") or 0) + 1, retry_at=time.time() + RETRY_MIN * 60)
             elif p:
+                last = p.get("last") or {}
+                lang = STORE.settings().get("lang", "en")
+                why = REASON[lang].get(last.get("code"), last.get("text", ""))
                 notify({"kind": "error", "phone": pid, "kid": p.get("kid"), "title": f"{p.get('kid')}: scan failed",
-                        "text": (p.get("last") or {}).get("text", "")},
-                       f"⚠️ Kids Guard: could not scan {p.get('kid')}'s iPhone tonight: {(p.get('last') or {}).get('text', '')}")
+                        "code": last.get("code"), "text": last.get("text", "")},
+                       TG[lang]["failed"].format(kid=p.get("kid"), why=why))
             raise
     return run
 
@@ -446,6 +496,75 @@ def scheduler():
         except Exception as e:
             P.say(f"scheduler: {e}")
         time.sleep(30)
+
+
+# ------------------------------------------------------------------ update from GitHub
+
+UPDATE = {"checked_at": None, "latest": None, "available": False, "error": None}
+
+
+def _vt(v):
+    return tuple(int(x) for x in re.findall(r"\d+", str(v))[:3])
+
+
+def _gh(url, timeout=20):
+    req = urllib.request.Request(url, headers={"user-agent": "KidsGuard", "accept": "application/vnd.github+json"})
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def _release_assets():
+    with _gh(f"https://api.github.com/repos/{REPO}/releases/tags/{CHANNEL}") as r:
+        rel = json.loads(r.read().decode())
+    return {a["name"]: a["browser_download_url"] for a in rel.get("assets") or []}
+
+
+def check_update():
+    """Reads version.json next to the exe in the release: {"version", "sha256"}."""
+    try:
+        assets = _release_assets()
+        with _gh(assets["version.json"]) as r:
+            info = json.loads(r.read().decode())
+        UPDATE.update(checked_at=int(time.time()), latest=info["version"], sha256=info["sha256"],
+                      url=assets.get("KidsGuard.exe"), available=_vt(info["version"]) > _vt(VERSION), error=None)
+    except Exception as e:
+        UPDATE.update(checked_at=int(time.time()), error=f"{type(e).__name__}: {e}")
+    return UPDATE
+
+
+async def install_update():
+    import hashlib
+    import subprocess
+    if not getattr(sys, "frozen", False):
+        raise RuntimeError("updates work only in the exe")
+    check_update()
+    if not UPDATE.get("available"):
+        raise RuntimeError(UPDATE.get("error") or "already the newest version")
+    P.say(f"Downloading Kids Guard {UPDATE['latest']}…")
+    new = APP / "update" / "KidsGuard.exe"
+    new.parent.mkdir(exist_ok=True)
+    h = hashlib.sha256()
+    with _gh(UPDATE["url"], timeout=120) as r, open(new, "wb") as f:
+        while chunk := r.read(1 << 20):
+            h.update(chunk)
+            f.write(chunk)
+    if h.hexdigest() != UPDATE["sha256"]:
+        new.unlink(missing_ok=True)
+        raise RuntimeError("download check failed (SHA-256 mismatch), nothing was changed")
+    exe = Path(sys.executable)
+    old = exe.with_name(exe.stem + ".old.exe")
+    old.unlink(missing_ok=True)
+    os.replace(exe, old)  # Windows lets a running exe be renamed, not overwritten
+    shutil.move(str(new), str(exe))
+    P.say("Restarting…")
+    subprocess.Popen([str(exe), "--after-update"], creationflags=0x00000008 | 0x00000200, close_fds=True)
+    threading.Timer(1.0, lambda: os._exit(0)).start()
+
+
+def update_checker():
+    while True:
+        if STORE.settings().get("auto_update"):
+            check_update()
+        time.sleep(6 * 3600)
 
 
 # ------------------------------------------------------------------ start with Windows
@@ -474,10 +593,12 @@ def status():
     phones = []
     for p in STORE.phones():
         phones.append({k: p.get(k) for k in ("id", "kid", "name", "ios", "udid", "state", "progress", "last_scan",
-                                             "last", "retry_at", "paired_at")}
+                                             "last", "retry_at", "paired_at", "history", "last_secs")}
                       | {"busy": JOBS.busy(p["id"])})
     return {"version": VERSION, "settings": s, "phones": phones, "jobs": JOBS.view(),
-            "next_scan": next_scan_at(s) * 1000, "probe_found": probe_found(),
+            "next_scan": next_scan_at(s) * 1000, "probe_found": probe_found(), "changes": CHANGES,
+            "update": {k: UPDATE.get(k) for k in ("checked_at", "latest", "available", "error")},
+            "frozen": bool(getattr(sys, "frozen", False)),
             "ai_default_model": kg_ai.DEFAULT_MODEL}
 
 
@@ -513,7 +634,8 @@ class Api(BaseHTTPRequestHandler):
             if u.path == "/api/status":
                 return self._send(200, status())
             if u.path == "/api/events":
-                return self._send(200, {"events": STORE.events(int(q.get("limit", 200)), q.get("phone"), q.get("kind")),
+                return self._send(200, {"events": STORE.events(int(q.get("limit", 200)), q.get("phone"), q.get("kind"),
+                                                                     dismissed=q.get("log") == "1"),
                                         "keepDays": STORE.settings()["keep_days"]})
             if u.path == "/api/rules":
                 return self._send(200, {"categories": STORE.describe_rules(), "engine": STORE.settings()["engine"]})
@@ -544,9 +666,16 @@ class Api(BaseHTTPRequestHandler):
             if "autostart" in b:
                 set_autostart(s["autostart"])
             return {"settings": s}
-        if path == "/api/events/clear":
-            STORE.clear_events()
-            return {}
+        if path == "/api/events/clear":  # "Clear" hides all from the feed; the log keeps them
+            return {"dismissed": STORE.dismiss()}
+        m = re.fullmatch(r"/api/events/(\w+)/dismiss", path)
+        if m:
+            return {"dismissed": STORE.dismiss(m.group(1))}
+        if path == "/api/update/check":
+            return {"update": check_update()}
+        if path == "/api/update/install":
+            JOBS.add("Update", install_update)
+            return {"started": True}
         if path == "/api/rules/edit":
             STORE.edit_rules(b)
             return {}
@@ -568,6 +697,16 @@ class Api(BaseHTTPRequestHandler):
                 if not JOBS.busy(p["id"]):
                     JOBS.add(f"Scan {p['id']}", lambda pid=p["id"]: scan_phone(pid), phone=p["id"])
             return {"started": True}
+        m = re.fullmatch(r"/api/phones/(\w+)/edit", path)
+        if m:
+            pid = m.group(1)
+            if not STORE.phone(pid):
+                raise KeyError("no such phone")
+            if "kid" in b:
+                STORE.update_phone(pid, kid=b["kid"])
+            if b.get("password"):
+                STORE.save_phone({"id": pid, "udid": STORE.phone(pid)["udid"], "password": str(b["password"])})
+            return {}
         m = re.fullmatch(r"/api/phones/(\w+)/(scan|rename|remove)", path)
         if m:
             pid, act = m.groups()
@@ -589,7 +728,7 @@ class Api(BaseHTTPRequestHandler):
             kg_ai.test_key(s["ai_provider"], s["ai_key"], s["ai_model"])
             return {"text": f"{s['ai_provider']} answered. The key works."}
         if path == "/api/telegram/test":
-            if not telegram("✅ Kids Guard test: alerts will arrive here."):
+            if not telegram(TG[STORE.settings()["lang"]]["test"]):
                 raise RuntimeError("Telegram did not accept it. Check the bot token and chat.")
             return {}
         if path == "/api/telegram/find-chat":
@@ -669,14 +808,23 @@ def main():
         return selftest()
     P.open_log()
     url = f"http://127.0.0.1:{PORT}/"
-    try:
-        serve()
-    except OSError:  # already running: just show it
-        webbrowser.open(url)
-        return
+    if getattr(sys, "frozen", False):
+        Path(sys.executable).with_name(Path(sys.executable).stem + ".old.exe").unlink(missing_ok=True) \
+            if "--after-update" not in sys.argv else None
+    tries = 40 if "--after-update" in sys.argv else 1  # the old copy is still closing
+    for i in range(tries):
+        try:
+            serve()
+            break
+        except OSError:
+            if i == tries - 1:  # already running: just show it
+                webbrowser.open(url)
+                return
+            time.sleep(0.5)
     P.say(f"Kids Guard {VERSION} at {url}")
     threading.Thread(target=scheduler, daemon=True, name="scheduler").start()
-    if "--background" not in sys.argv:
+    threading.Thread(target=update_checker, daemon=True, name="update").start()
+    if "--background" not in sys.argv and "--after-update" not in sys.argv:
         webbrowser.open(url)
     while True:
         time.sleep(3600)

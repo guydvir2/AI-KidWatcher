@@ -6,11 +6,13 @@
 categories:
   self_harm:
     label: "Self-harm / suicide"
+    label_he: "פגיעה עצמית / אובדנות"
     severity: high
     keywords: [kill myself, want to die, suicide, cut myself, end it all, no reason to live, hurt myself,
                להתאבד, רוצה למות, לחתוך את עצמי, אין טעם לחיות, לפגוע בעצמי, נמאס לי לחיות]
   meetup:
     label: "Meeting someone"
+    label_he: "פגישה עם זר"
     severity: medium
     keywords: [meet up, lets meet, let's meet, come alone, dont tell your parents, don't tell your parents,
                our secret, send address, where do you live, pick you up,
@@ -18,22 +20,26 @@ categories:
                סוד בינינו, איפה את גרה, איפה אתה גר, אאסוף אותך]
   grooming:
     label: "Grooming / sexual"
+    label_he: "פיתוי / מיני"
     severity: high
     keywords: [send pics, send a pic, send photo, nudes, naked, are you alone, how old are you, webcam,
                delete this chat, delete the messages,
                תשלחי תמונה, תשלח תמונה, ערומה, עירום, את לבד, אתה לבד, בת כמה את, בן כמה אתה, תמחקי את השיחה, תמחק את השיחה]
   bullying:
     label: "Bullying / threats"
+    label_he: "בריונות / איומים"
     severity: medium
     keywords: [kill you, beat you up, everyone hates you, loser, ugly, fat, nobody likes you, go die,
                אני ארביץ לך, אני אהרוג אותך, כולם שונאים אותך, מכוער, מכוערת, שמן, שמנה, אף אחד לא אוהב אותך, לך תמות, לכי תמותי, מפגר, מפגרת]
   personal_info:
     label: "Personal info / money"
+    label_he: "מידע אישי / כסף"
     severity: low
     keywords: [password, credit card, home address, gift card, bank, verification code,
                סיסמה, כרטיס אשראי, כתובת, קוד אימות, העברה בביט, ביט]
   drugs:
     label: "Drugs / alcohol"
+    label_he: "סמים / אלכוהול"
     severity: medium
     keywords: [weed, vape, pills, molly, cocaine, drunk, גראס, וייפ, כדורים, סמים, שיכור, שיכורה]
 

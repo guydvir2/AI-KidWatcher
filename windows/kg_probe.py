@@ -126,10 +126,11 @@ def run_driver(action, admin):
     logf = APP / f"driver-{action}.log"
     logf.unlink(missing_ok=True)
     ps1, lib = t / "driver.ps1", t / "libusb-win32"
+    app = sys.executable if getattr(sys, "frozen", False) else ""
     if admin:
         say("Windows will ask for admin permission: click Yes.")
         inner = (f"-NoProfile -ExecutionPolicy Bypass -File \"{ps1}\" -Action {action} "
-                 f"-Tools \"{lib}\" -Log \"{logf}\"").replace("'", "''")
+                 f"-Tools \"{lib}\" -Log \"{logf}\" -App \"{app}\"").replace("'", "''")
         ps = f"Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '{inner}'"
         subprocess.run(["powershell", "-NoProfile", "-Command", ps], stdin=subprocess.DEVNULL,
                        capture_output=True, creationflags=NO_WINDOW)

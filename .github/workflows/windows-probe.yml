@@ -70,4 +70,9 @@ jobs:
         run: |
           gh release view app-latest 2>$null
           if ($LASTEXITCODE -ne 0) { gh release create app-latest --prerelease --title "Kids Guard for Windows (latest test build)" --notes "Test build. Download KidsGuard.exe and run it. It opens its page in your browser." --target $env:GITHUB_SHA }
-          gh release upload app-latest dist\KidsGuard.exe --clobber
+          $v = (Select-String -Path windows\kg_app.py -Pattern '^VERSION = "(.+)"').Matches[0].Groups[1].Value
+          $h = (Get-FileHash dist\KidsGuard.exe -Algorithm SHA256).Hash.ToLower()
+          @{ version = $v; sha256 = $h; commit = $env:GITHUB_SHA } | ConvertTo-Json | Set-Content -Encoding ascii dist\version.json
+          Get-Content dist\version.json
+          gh release upload app-latest dist\KidsGuard.exe dist\version.json --clobber
+          gh release edit app-latest --title "Kids Guard for Windows v$v (latest test build)"

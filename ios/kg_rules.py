@@ -33,7 +33,8 @@ def compile_rules(doc, custom=None):
             else:  # Hebrew etc.: substring
                 rx = re.compile(re.escape(k))
             matchers.append((str(kw), rx))
-        cats.append({"id": cid, "label": c.get("label", cid), "severity": c.get("severity", "medium"),
+        cats.append({"id": cid, "label": c.get("label", cid), "label_he": c.get("label_he") or c.get("label", cid),
+                     "severity": c.get("severity", "medium"),
                      "matchers": matchers})
     return {"cats": cats, "new_contact_severity": doc.get("new_contact_severity", "low")}
 
@@ -50,9 +51,9 @@ def evaluate(rules, text, new_contact=False):
         for c in rules["cats"]:
             m = next((kw for kw, rx in c["matchers"] if rx.search(t)), None)
             if m:
-                hits.append({"id": c["id"], "label": c["label"], "severity": c["severity"], "kw": m})
+                hits.append({"id": c["id"], "label": c["label"], "label_he": c["label_he"], "severity": c["severity"], "kw": m})
     if new_contact:
-        hits.append({"id": "new_contact", "label": "New contact", "severity": rules["new_contact_severity"], "kw": None})
+        hits.append({"id": "new_contact", "label": "New contact", "label_he": "איש קשר חדש", "severity": rules["new_contact_severity"], "kw": None})
     top = max((RANK.get(h["severity"], 0) for h in hits), default=0)
     lows = sum(1 for h in hits if h["severity"] == "low")
     severity = next((k for k, v in RANK.items() if v == top), None)

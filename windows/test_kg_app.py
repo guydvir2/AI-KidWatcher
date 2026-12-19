@@ -202,6 +202,52 @@ class TestApi(Base):
         self.assertTrue(self.call(f"/api/phones/{self.pid}/remove", {})[1]["ok"])
         self.assertEqual(kg_app.STORE.phones(), [])
 
+    def test_dismiss_keeps_in_log(self):
+        kg_app.process(kg_app.STORE.phone(self.pid), self.db)
+        alert = self.call("/api/events?kind=alert")[1]["events"][0]
+        self.assertTrue(self.call(f"/api/events/{alert['id']}/dismiss", {})[1]["ok"])
+        self.assertEqual(self.call("/api/events?kind=alert")[1]["events"], [])
+        log = self.call("/api/events?kind=alert&log=1")[1]["events"]
+        self.assertTrue(log[0]["dismissed"])
+        self.assertEqual(self.call("/api/events/clear", {})[1]["dismissed"], 1)  # the summary
+        self.assertEqual(self.call("/api/events")[1]["events"], [])
+        self.assertEqual(len(self.call("/api/events?log=1")[1]["events"]), 2)
+
+    def test_edit_name_and_password(self):
+        self.assertTrue(self.call(f"/api/phones/{self.pid}/edit", {"kid": "Ori", "password": "new-pw"})[1]["ok"])
+        p = kg_app.STORE.phone(self.pid, reveal=True)
+        self.assertEqual((p["kid"], p["password"]), ("Ori", "new-pw"))
+        self.call(f"/api/phones/{self.pid}/edit", {"kid": "Ori", "password": ""})  # empty keeps it
+        self.assertEqual(kg_app.STORE.phone(self.pid, reveal=True)["password"], "new-pw")
+
+    def test_history_and_update_check(self):
+        kg_app.STORE.add_history(self.pid, {"ok": True, "secs": 280, "messages": 4, "alerts": 1})
+        kg_app.STORE.add_history(self.pid, {"ok": False, "secs": 12, "code": "locked"})
+        h = self.call("/api/status")[1]["phones"][0]["history"]
+        self.assertEqual([x["ok"] for x in h], [False, True])
+
+        class R:
+            def __init__(self, b): self.b = b
+            def read(self): return self.b
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+        rel = {"assets": [{"name": "version.json", "browser_download_url": "u/v"},
+                          {"name": "KidsGuard.exe", "browser_download_url": "u/e"}]}
+        with mock.patch.object(kg_app, "_gh", lambda url, timeout=20: R(json.dumps(
+                rel if "api.github" in url else {"version": "9.0.0", "sha256": "ab"}).encode())):
+            u = self.call("/api/update/check", {})[1]["update"]
+        self.assertTrue(u["available"])
+        self.assertEqual(self.call("/api/status")[1]["update"]["latest"], "9.0.0")
+        kg_app.UPDATE.update(available=False, latest=None)
+
+    def test_hebrew_telegram_text(self):
+        kg_app.STORE.update_settings({"lang": "he"})
+        sent = []
+        with mock.patch.object(kg_app, "telegram", lambda text, settings=None: sent.append(text)):
+            kg_app.process(kg_app.STORE.phone(self.pid), self.db)
+        self.assertIn("בריונות", sent[0])
+        kg_app.STORE.update_settings({"lang": "en"})
+
     def test_import_probe(self):
         probe = kg_app.PROBE_DIR
         (probe / "pair").mkdir(parents=True, exist_ok=True)

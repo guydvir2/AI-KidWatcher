@@ -4,7 +4,7 @@
 #             Apple's lower filter detached (it forces USB configuration 1), configuration 2 (PTP + usbmux).
 #   remove  : undoes all of it and restarts the iPhone device.
 #   status  : lists the iPhone's USB devices and drivers (no changes, no admin).
-param([string]$Action = 'status', [string]$Tools = '', [string]$Log = '')
+param([string]$Action = 'status', [string]$Tools = '', [string]$Log = '', [string]$App = '')
 $ErrorActionPreference = 'Stop'
 $out = New-Object System.Collections.Generic.List[string]
 function Say($m) { $out.Add($m); Write-Host $m }
@@ -64,6 +64,12 @@ try {
         pnputil /restart-device "$id" | Out-Null
         $t = 0; while ($t -lt 25 -and (Get-PnpDevice -InstanceId $id).Status -ne 'OK') { Start-Sleep 1; $t++ }
         Say "device restarted: $((Get-PnpDevice -InstanceId $id).Status)"
+        if ($App -and (Test-Path $App)) {
+            # finding the phone on Wi-Fi (Bonjour) needs inbound replies: allow it now, so Windows never asks
+            Remove-NetFirewallRule -DisplayName 'Kids Guard' -ErrorAction SilentlyContinue
+            New-NetFirewallRule -DisplayName 'Kids Guard' -Direction Inbound -Program $App -Action Allow -Profile Private,Domain | Out-Null
+            Say "firewall: Kids Guard allowed on home networks"
+        }
     }
     elseif ($Action -eq 'remove') {
         Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Enum\USB' | Where-Object { $_.PSChildName -match '^VID_05AC&PID_12[9AB][0-9A-F]$' } | ForEach-Object {
@@ -87,6 +93,7 @@ try {
         sc.exe delete libusb0 | Out-Null
         Remove-Item "$env:SystemRoot\System32\drivers\libusb0.sys" -Force -ErrorAction SilentlyContinue
         Say 'libusb0 service and driver removed'
+        Remove-NetFirewallRule -DisplayName 'Kids Guard' -ErrorAction SilentlyContinue
         $p = Phone
         if ($p) { pnputil /restart-device "$($p.InstanceId)" | Out-Null; Say "restarted $($p.InstanceId)" }
     }
