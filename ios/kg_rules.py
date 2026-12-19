@@ -15,8 +15,14 @@ def normalize(text):
     return re.sub(r"\s+", " ", t).strip()
 
 
-def compile_rules(doc, custom=None):
+LEVELS = ("off", "low", "medium", "high")
+
+
+def compile_rules(doc, custom=None, levels=None):
+    """levels: the parent's choice per topic ({topic: off|low|medium|high}); a topic not in it keeps
+    each category's own severity. 'off' drops the topic's categories."""
     custom = custom or {"keywords": {}, "categories": {}}
+    levels = levels or {}
     cats = []
     items = dict(doc.get("categories") or {})
     for cid, c in (custom.get("categories") or {}).items():
@@ -33,15 +39,19 @@ def compile_rules(doc, custom=None):
             else:  # Hebrew etc.: substring
                 rx = re.compile(re.escape(k))
             matchers.append((str(kw), rx))
+        sev = levels.get(c.get("topic")) or c.get("severity", "medium")
+        if sev == "off":
+            continue
         cats.append({"id": cid, "label": c.get("label", cid), "label_he": c.get("label_he") or c.get("label", cid),
-                     "severity": c.get("severity", "medium"),
+                     "topic": c.get("topic"), "severity": sev,
                      "matchers": matchers})
-    return {"cats": cats, "new_contact_severity": doc.get("new_contact_severity", "low")}
+    nc = levels.get("strangers") or doc.get("new_contact_severity", "low")
+    return {"cats": cats, "new_contact_severity": None if nc == "off" else nc}
 
 
-def load_rules(path, custom=None):
+def load_rules(path, custom=None, levels=None):
     with open(path, encoding="utf-8") as f:
-        return compile_rules(yaml.safe_load(f), custom)
+        return compile_rules(yaml.safe_load(f), custom, levels)
 
 
 def evaluate(rules, text, new_contact=False):
@@ -52,8 +62,12 @@ def evaluate(rules, text, new_contact=False):
             m = next((kw for kw, rx in c["matchers"] if rx.search(t)), None)
             if m:
                 hits.append({"id": c["id"], "label": c["label"], "label_he": c["label_he"], "severity": c["severity"], "kw": m})
-    if new_contact:
+    if new_contact and rules["new_contact_severity"]:
         hits.append({"id": "new_contact", "label": "New contact", "label_he": "איש קשר חדש", "severity": rules["new_contact_severity"], "kw": None})
+    return combine(hits)
+
+
+def combine(hits):
     top = max((RANK.get(h["severity"], 0) for h in hits), default=0)
     lows = sum(1 for h in hits if h["severity"] == "low")
     severity = next((k for k, v in RANK.items() if v == top), None)

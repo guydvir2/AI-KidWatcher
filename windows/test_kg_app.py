@@ -153,6 +153,46 @@ class TestSchedule(Base):
         self.assertGreater(kg_app.next_scan_at(now=at), at)
 
 
+class TestTopics(Base):
+    def test_off_raise_locked(self):
+        st = kg_app.STORE
+        self.assertEqual(len(st.topics()), 17)
+        st.update_settings({"topics": {"bullying": "off"}})
+        s = kg_app.process(st.phone(self.pid), self.db)
+        self.assertEqual(s["alerts"], 0)  # "everyone hates you" ignored
+        with self.assertRaises(ValueError):
+            st.update_settings({"topics": {"self_harm": "off"}})
+        st.update_settings({"topics": {"bullying": "high", "language": "high"}})
+        self.assertEqual(next(t for t in st.topics() if t["id"] == "bullying")["level"], "high")
+        r = st.compiled_rules()
+        self.assertEqual(next(c for c in r["cats"] if c["id"] == "curses")["severity"], "high")
+        st.update_settings({"topics": {"bullying": "medium"}})  # back to default: stored change removed
+        self.assertNotIn("bullying", st.settings()["topics"])
+
+    def test_late_night_and_strangers(self):
+        st = kg_app.STORE
+        con = sqlite3.connect(self.db)
+        lt = time.localtime()
+        night = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, 2, 0, 0, 0, 0, -1))
+        con.execute("INSERT INTO ZWAMESSAGE VALUES (9,1,1,'u up?',?)", (night - kg_ios.APPLE_EPOCH,))
+        con.commit(); con.close()
+        st.update_settings({"topics": {"late_night": "medium"}})
+        kg_app.process(st.phone(self.pid), self.db, now=night + 3600)
+        labels = [c["label"] for e in st.events(kind="alert") for c in e["categories"]]
+        self.assertIn("Late-night chat", labels)
+        st.update_settings({"topics": {"strangers": "off"}})
+        self.assertIsNone(st.compiled_rules()["new_contact_severity"])
+
+    def test_ai_gets_topics(self):
+        st = kg_app.STORE
+        st.update_settings({"engine": "ai", "ai_key": "k", "topics": {"gambling": "off", "porn": "high"}})
+        with mock.patch.object(kg_ai, "ask", return_value='{"results": []}') as a:
+            kg_app.process(st.phone(self.pid), self.db)
+        prompt = a.call_args[0][3]
+        self.assertIn("Pornography / sexual content (urgent)", prompt)
+        self.assertIn("Do NOT flag: Gambling / betting", prompt)
+
+
 class TestCheckin(Base):
     def test_locked_phone_beeps_twice_then_skipped(self):
         import asyncio
@@ -234,6 +274,8 @@ class TestApi(Base):
         self.assertEqual(self.call("/api/settings", {"engine": "rules+ai"})[1]["settings"]["engine"], "rules+ai")
         self.assertTrue(self.call("/api/rules/edit", {"action": "add_keyword", "category": "drugs", "keyword": "dab"})[1]["ok"])
         self.assertEqual(self.call("/api/settings", {"scan_time": "x"})[0], 400)
+        self.assertEqual(len(self.call("/api/topics")[1]["topics"]), 17)
+        self.assertEqual(self.call("/api/settings", {"topics": {"self_harm": "off"}})[0], 400)
         self.assertEqual(self.call(f"/api/phones/{self.pid}/password")[1]["password"], "secret")
         self.assertTrue(self.call(f"/api/phones/{self.pid}/remove", {})[1]["ok"])
         self.assertEqual(kg_app.STORE.phones(), [])

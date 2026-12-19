@@ -60,8 +60,10 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.7.2"
+VERSION = "0.8.0"
 CHANGES = [
+    ("0.8.0", "Settings: 'What counts as bad' list, 17 topics, each Off / Notice / Alert / Urgent, used by the word rules "
+              "and the AI. New topics: scams, weapons, gambling, hate, eating disorders, dangerous challenges, late-night chat."),
     ("0.7.2", "Curses are now low (alert only together with another hit). AI retries when the service is busy (503)."),
     ("0.7.1", "New built-in categories: pornography, curses, asking for photos/video, flattery/seduction; grooming extended."),
     ("0.7.0", "Tray icon next to the clock: open, scan all now, quit. A red dot shows open alerts. Stop the app now really stops it. Clear warnings: unlock the iPhone and type its passcode for every scan; night-time check-in warning."),
@@ -212,10 +214,14 @@ def process(phone, db, now=None):
 
     known = set(phone.get("known_chats") or [])
     rules = STORE.compiled_rules()
+    late = STORE.level("late_night")
     rule_res = {}
     for i, m in enumerate(msgs):
         new_contact = (not first) and (not m["isGroup"]) and (not m["fromMe"]) and m["chatId"] not in known
         rule_res[i] = kg_rules.evaluate(rules, m["text"], new_contact)
+        if late != "off" and time.localtime(m["ts"]).tm_hour < 5:
+            rule_res[i] = kg_rules.combine(rule_res[i]["hits"] + [
+                {"id": "late_night", "label": "Late-night chat", "label_he": "צ'אט בלילה", "severity": late, "kw": None}])
 
     engine, ai, ai_error = s["engine"], {}, None
     if engine != "rules" and msgs:
@@ -227,7 +233,7 @@ def process(phone, db, now=None):
                      for i, m in enumerate(msgs)]
         if items:
             try:
-                ai = kg_ai.review(s["ai_provider"], s["ai_key"], s["ai_model"], items)
+                ai = kg_ai.review(s["ai_provider"], s["ai_key"], s["ai_model"], items, topics=STORE.topics())
             except Exception as e:
                 ai_error = f"{type(e).__name__}: {e}"
                 P.say(f"AI check failed, using word rules only: {ai_error}")
@@ -753,6 +759,8 @@ class Api(BaseHTTPRequestHandler):
                                         "keepDays": STORE.settings()["keep_days"]})
             if u.path == "/api/stats":
                 return self._send(200, stats(int(q.get("days", 14))))
+            if u.path == "/api/topics":
+                return self._send(200, {"topics": STORE.topics()})
             if u.path == "/api/rules":
                 return self._send(200, {"categories": STORE.describe_rules(), "engine": STORE.settings()["engine"]})
             m = re.fullmatch(r"/api/phones/(\w+)/password", u.path)

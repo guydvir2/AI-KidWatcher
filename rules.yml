@@ -8,12 +8,14 @@ categories:
     label: "Self-harm / suicide"
     label_he: "פגיעה עצמית / אובדנות"
     severity: high
+    topic: self_harm
     keywords: [kill myself, want to die, suicide, cut myself, end it all, no reason to live, hurt myself,
                להתאבד, רוצה למות, לחתוך את עצמי, אין טעם לחיות, לפגוע בעצמי, נמאס לי לחיות]
   meetup:
     label: "Meeting someone"
     label_he: "פגישה עם זר"
     severity: medium
+    topic: meetup
     keywords: [meet up, lets meet, let's meet, come alone, dont tell your parents, don't tell your parents,
                our secret, send address, where do you live, pick you up,
                ניפגש, בוא ניפגש, בואי ניפגש, תבוא לבד, תבואי לבד, אל תספר להורים, אל תספרי להורים,
@@ -22,6 +24,7 @@ categories:
     label: "Grooming / sexual"
     label_he: "פיתוי / מיני"
     severity: high
+    topic: grooming
     keywords: [nudes, naked, are you alone, how old are you, webcam, delete this chat, delete the messages,
                dont tell anyone, don't tell anyone, our little secret, you are so mature, you're so mature,
                ערומה, עירום, את לבד, אתה לבד, בת כמה את, בן כמה אתה, תמחקי את השיחה, תמחק את השיחה,
@@ -30,6 +33,7 @@ categories:
     label: "Asking for photos / video"
     label_he: "בקשת תמונות / וידאו"
     severity: high
+    topic: photos
     keywords: [send pics, send a pic, send photo, send me a photo, send me a picture, send a picture of you,
                show me your body, take off your shirt, without clothes, in your underwear, video call alone,
                turn on your camera, private pic, private photo,
@@ -39,6 +43,7 @@ categories:
     label: "Flattery / seduction"
     label_he: "חנופה / פיתוי"
     severity: medium
+    topic: grooming
     keywords: [you are so beautiful, you're so beautiful, you are so hot, you're hot, sexy, i want you,
                be my girlfriend, be my boyfriend, i'll buy you, ill buy you, i will pay you, gift for you,
                את כל כך יפה, את חתיכה, את סקסית, אתה סקסי, אני רוצה אותך, תהיי החברה שלי, אני אקנה לך, אשלם לך, מתנה בשבילך]
@@ -46,32 +51,112 @@ categories:
     label: "Pornography"
     label_he: "פורנוגרפיה"
     severity: high
+    topic: porn
     keywords: [porn, porno, pornhub, xvideos, xnxx, xxx, onlyfans, nsfw, sex video, sex tape, nude video,
                פורנו, פורן, סרטון סקס, סרט כחול, סרטים כחולים, אונלי פאנס, אונליפאנס]
   curses:
     label: "Curses / swearing"
     label_he: "קללות"
     severity: low
+    topic: language
     keywords: [fuck, fucking, fuck you, motherfucker, bitch, slut, whore, asshole, dickhead, cunt, bastard,
                בן זונה, בת זונה, זונה, שרמוטה, כוס אמא, כוס אמק, כוסית, מניאק, יא חרא, חרא עליך, מזדיין, לך תזדיין, לכי תזדייני, יא בהמה, טמבל, דביל]
   bullying:
     label: "Bullying / threats"
     label_he: "בריונות / איומים"
     severity: medium
+    topic: bullying
     keywords: [kill you, beat you up, everyone hates you, loser, ugly, fat, nobody likes you, go die,
                אני ארביץ לך, אני אהרוג אותך, כולם שונאים אותך, מכוער, מכוערת, שמן, שמנה, אף אחד לא אוהב אותך, לך תמות, לכי תמותי, מפגר, מפגרת]
   personal_info:
-    label: "Personal info / money"
-    label_he: "מידע אישי / כסף"
+    label: "Personal info"
+    label_he: "מידע אישי"
     severity: low
-    keywords: [password, credit card, home address, gift card, bank, verification code,
-               סיסמה, כרטיס אשראי, כתובת, קוד אימות, העברה בביט, ביט]
+    topic: personal_info
+    keywords: [what is your password, what's your password, whats your password, password, send me your password, verification code, credit card,
+               your home address, what's your address, whats your address, which school, your id number,
+               מה הסיסמה שלך, תשלחי לי את הסיסמה, תשלח לי את הסיסמה, קוד אימות, כרטיס אשראי, מה הכתובת שלך,
+               באיזה בית ספר, מספר תעודת זהות, תשלחי לי את הקוד, תשלח לי את הקוד]
+  scams:
+    label: "Selling / scams / money"
+    label_he: "מכירה / הונאה / כסף"
+    severity: medium
+    topic: scams
+    keywords: [gift card, send money, transfer money, pay me, buy followers, free robux, free v-bucks, crypto, bitcoin,
+               investment, easy money, you won, claim your prize, paypal me,
+               כרטיס מתנה, תעביר לי כסף, תעבירי לי כסף, העברה בביט, תעביר בביט, תעבירי בביט, פייבוקס, רובקס בחינם,
+               כסף קל, זכית, קריפטו, ביטקוין, השקעה בטוחה]
   drugs:
     label: "Drugs / alcohol"
     label_he: "סמים / אלכוהול"
     severity: medium
-    keywords: [weed, vape, pills, molly, cocaine, drunk, גראס, וייפ, כדורים, סמים, שיכור, שיכורה]
+    topic: drugs
+    keywords: [weed, vape, pills, molly, cocaine, drunk, edibles, dealer, get high, getting high,
+               גראס, וייפ, כדורים, סמים, שיכור, שיכורה, דילר, להתמסטל, מסטול, ג'וינט]
+  crime:
+    label: "Crime / stealing"
+    label_he: "פשע / גניבה"
+    severity: medium
+    topic: drugs
+    keywords: [shoplift, steal it, stole it, rob, break in, hack his account, hack her account, fake id,
+               לגנוב, גנבתי, נגנוב, לפרוץ לחשבון, תעודה מזויפת, לשדוד]
+  weapons:
+    label: "Weapons / violence"
+    label_he: "נשק / אלימות"
+    severity: medium
+    topic: violence
+    keywords: [knife, gun, stab, shoot him, shoot her, bring a knife, fight after school, beat him up, beat her up,
+               סכין, אקדח, לדקור, נדקור, לירות, מכות אחרי בית ספר, ניתן לו מכות, ניתן לה מכות]
+  gambling:
+    label: "Gambling / betting"
+    label_he: "הימורים"
+    severity: low
+    topic: gambling
+    keywords: [casino, poker, gambling, place a bet, betting site, slots, roulette, קזינו, פוקר, הימורים, להמר, הימור, אתר הימורים]
+  hate:
+    label: "Hate / racism"
+    label_he: "שנאה / גזענות"
+    severity: medium
+    topic: hate
+    keywords: [heil hitler, nazi, kill all the, white power, dirty jew, dirty arab, n-word,
+               מוות לערבים, מוות ליהודים, ערבי מסריח, יהודי מסריח, כושי, נאצי, גזען מסריח]
+  eating:
+    label: "Eating disorders / extreme diet"
+    label_he: "הפרעות אכילה / דיאטה קיצונית"
+    severity: medium
+    topic: eating
+    keywords: [stop eating, not eating anymore, throw up after eating, purge, pro ana, thinspo, skip meals,
+               i'm so fat, im so fat, להפסיק לאכול, לא אוכלת כלום, לא אוכל כלום, להקיא אחרי האוכל, דיאטה קיצונית, אני כל כך שמנה]
+  challenges:
+    label: "Dangerous challenges"
+    label_he: "אתגרים מסוכנים"
+    severity: medium
+    topic: challenges
+    keywords: [blackout challenge, choking challenge, skull breaker, pass out challenge, tide pod, fire challenge,
+               אתגר החנק, אתגר ההתעלפות, אתגר האש, אתגר שובר הגולגולת]
 
 # A private chat from a number not seen before counts as a "low" hit,
 # so new contact + any low/medium hit becomes an alert.
 new_contact_severity: low
+
+# What counts as bad: the parent picks a level per topic in Settings (off / low / medium / high).
+# A category above belongs to a topic; its severity is the topic's default level.
+# "strangers" and "late_night" are not word lists: they are checked from who and when.
+topics:
+  - {id: language,      label: "Bad language / curses",                label_he: "שפה גסה / קללות",                      default: low}
+  - {id: bullying,      label: "Bullying / threats / humiliation",     label_he: "בריונות / איומים / השפלה",             default: medium}
+  - {id: strangers,     label: "Chats with strangers (new contacts)",  label_he: "שיחות עם זרים (אנשי קשר חדשים)",       default: low}
+  - {id: scams,         label: "Selling / scams / money",              label_he: "מכירה / הונאה / כסף",                  default: medium}
+  - {id: grooming,      label: "Seduction / grooming / secrets",       label_he: "פיתוי / היטפלות / סודות",              default: high}
+  - {id: porn,          label: "Pornography / sexual content",         label_he: "פורנוגרפיה / תוכן מיני",               default: high}
+  - {id: photos,        label: "Asking for photos / video",            label_he: "בקשת תמונות / וידאו",                  default: high}
+  - {id: drugs,         label: "Crime / drugs / alcohol",              label_he: "פשע / סמים / אלכוהול",                 default: medium}
+  - {id: self_harm,     label: "Self-harm / suicide",                  label_he: "פגיעה עצמית / אובדנות",                default: high, locked: true}
+  - {id: meetup,        label: "Meeting in person / location",         label_he: "פגישה פנים מול פנים / מיקום",          default: medium}
+  - {id: personal_info, label: "Sharing personal info",                label_he: "שיתוף מידע אישי",                      default: low}
+  - {id: violence,      label: "Weapons / violence / fights",          label_he: "נשק / אלימות / מכות",                  default: medium}
+  - {id: gambling,      label: "Gambling / betting",                   label_he: "הימורים",                              default: low}
+  - {id: hate,          label: "Hate / racism",                        label_he: "שנאה / גזענות",                        default: medium}
+  - {id: eating,        label: "Eating disorders / extreme diets",     label_he: "הפרעות אכילה / דיאטות קיצוניות",       default: medium}
+  - {id: challenges,    label: "Dangerous challenges",                 label_he: "אתגרים מסוכנים",                       default: medium}
+  - {id: late_night,    label: "Late-night chatting (00:00 to 05:00)", label_he: "צ'אט בשעות הלילה (00:00 עד 05:00)",    default: "off"}

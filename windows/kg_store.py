@@ -29,6 +29,7 @@ DEFAULT_SETTINGS = {
     "autostart": False,
     "lang": "en",                  # en | he
     "auto_update": True,           # check GitHub for a new version
+    "topics": {},                  # what counts as bad: {topic: off|low|medium|high}, only the parent's changes
 }
 SECRET_KEYS = {"ai_key", "telegram_token"}
 
@@ -123,6 +124,19 @@ class Store:
                     v = bool(v)
                 elif k == "lang" and v not in ("en", "he"):
                     raise ValueError("unknown language")
+                elif k == "topics":
+                    known = {t["id"]: t for t in self.rules_doc().get("topics") or []}
+                    cur = dict(s.get("topics") or {})
+                    for tid, lvl in dict(v).items():
+                        if tid not in known or lvl not in ("off", "low", "medium", "high"):
+                            raise ValueError(f"unknown topic or level: {tid}={lvl}")
+                        if lvl == "off" and known[tid].get("locked"):
+                            raise ValueError("this topic can't be turned off")
+                        if lvl == known[tid].get("default"):
+                            cur.pop(tid, None)
+                        else:
+                            cur[tid] = lvl
+                    v = cur
                 else:
                     v = str(v).strip()[:200]
                 s[k] = v
@@ -250,8 +264,22 @@ class Store:
         c = self._read(self.f_custom, {})
         return {"keywords": c.get("keywords") or {}, "categories": c.get("categories") or {}}
 
+    def topics(self):
+        """The parent's list: [{id, label, label_he, level, default, locked}]."""
+        chosen = self.settings().get("topics") or {}
+        return [dict(t, default=t.get("default", "medium"), locked=bool(t.get("locked")),
+                     level=chosen.get(t["id"], t.get("default", "medium")))
+                for t in self.rules_doc().get("topics") or []]
+
+    def levels(self):
+        """Effective level per topic, only where the parent changed it (else categories keep their own)."""
+        return dict(self.settings().get("topics") or {})
+
+    def level(self, topic):
+        return next((t["level"] for t in self.topics() if t["id"] == topic), "off")
+
     def compiled_rules(self):
-        return kg_rules.compile_rules(self.rules_doc(), self.custom())
+        return kg_rules.compile_rules(self.rules_doc(), self.custom(), self.levels())
 
     def describe_rules(self):
         doc, c = self.rules_doc(), self.custom()

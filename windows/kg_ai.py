@@ -74,13 +74,27 @@ def _line(m):
     return f"{who}: {m['text'][:500]}"
 
 
-def review(provider, key, model, items):
+LEVEL_WORD = {"low": "notice", "medium": "alert", "high": "urgent"}
+
+
+def topics_text(topics):
+    if not topics:
+        return ""
+    on = [f"{t['label']} ({LEVEL_WORD[t['level']]})" for t in topics if t["level"] != "off" and t["id"] != "late_night"]
+    off = [t["label"] for t in topics if t["level"] == "off" and t["id"] not in ("late_night", "strangers")]
+    txt = "The parent chose what counts as bad. Flag ONLY these topics, with this severity: " + "; ".join(on) + "."
+    if off:
+        txt += " Do NOT flag: " + "; ".join(off) + "."
+    return txt + " Map notice=low, alert=medium, urgent=high."
+
+
+def review(provider, key, model, items, topics=None):
     """items: [{i, msg, context:[msg...], hits:[...]}]. Returns {i: {risky, severity, category, reason}}.
     Used for both modes: a second opinion on rule hits, or reading every new message."""
     out = {}
     for start in range(0, len(items), BATCH):
         chunk = items[start:start + BATCH]
-        parts = [INTRO, "",
+        parts = [INTRO, topics_text(topics), "",
                  "For each numbered message decide if it is a real risk. Earlier lines are context only.", ""]
         for it in chunk:
             m = it["msg"]

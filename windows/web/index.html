@@ -98,6 +98,15 @@
   dialog { background:var(--card); color:var(--text); border:1px solid var(--line2); border-radius:14px; padding:22px; width:min(480px, 92vw); }
   dialog::backdrop { background:#000a; } ol { padding-inline-start:20px; margin:8px 0; } ol li { margin:5px 0; }
   .view[hidden] { display:none !important; }
+  .topics { display:grid; grid-template-columns:repeat(auto-fill,minmax(440px,1fr)); gap:6px 18px; margin-top:10px; }
+  .topic { display:flex; align-items:center; gap:10px; padding:7px 0; border-bottom:1px solid #1b2336; }
+  .topic .nm { flex:1; } .topic .nm small { color:var(--dim); margin-inline-start:6px; }
+  .seg { display:inline-flex; border:1px solid var(--line2); border-radius:8px; overflow:hidden; flex:none; }
+  .seg button { border:0; border-radius:0; background:#0d1320; color:var(--mut); padding:4px 10px; font-size:12px; }
+  .seg button + button { border-inline-start:1px solid var(--line2); }
+  .seg button.on.off { background:#2a3040; color:var(--text); } .seg button.on.low { background:#36331a; color:var(--low); }
+  .seg button.on.medium { background:#3a2c14; color:var(--warn); } .seg button.on.high { background:#3a1717; color:var(--bad); }
+  .seg button:disabled { opacity:.35; }
   @media (max-width: 900px) { aside { width:64px; } .brand span, .nav .lbl, .side-foot { display:none; } .kpis { grid-template-columns:repeat(2,1fr); } }
 </style>
 </head>
@@ -158,6 +167,12 @@
   </div>
 
   <div class="view" id="v-settings" hidden>
+    <div class="panel" style="margin-bottom:14px">
+      <h2 data-i="bad_h"></h2>
+      <p class="mut" data-i="bad_p"></p>
+      <div id="topics" class="topics"></div>
+      <div class="row"><button class="ghost" onclick="resetTopics()" data-i="bad_reset"></button></div>
+    </div>
     <div class="grid">
       <div class="panel">
         <h2 data-i="eng_h"></h2>
@@ -333,7 +348,8 @@ const EXTRA = {
   night_h:'Daily check-in', night_p:'At this time the app beeps you (PC + Telegram): unlock the kid\'s iPhone and type its passcode. iOS asks for it before every backup. Then the scan runs over Wi-Fi.',
   scan_q:'Before you scan:\n\n1. Unlock the iPhone (screen on, home Wi-Fi).\n2. When it asks, type its passcode to allow the backup.\n\nWithout this the scan cannot run.',
   unlock_hint:'🔓 For every scan the iPhone must be unlocked, and its passcode typed when it asks (iOS rule).', none_yet:'No alerts. 🎉',
-  ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet', night_warn:'⚠ At this hour nobody will type the passcode, so the check-in will be skipped. Pick a time the kid is home and awake.', stopped:'Kids Guard is stopped', stopped_p:'You can close this tab. Open KidsGuard.exe to start it again.',
+  ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet', bad_h:'What counts as a bad message', bad_p:'Pick a level per topic. Notice = shows only together with another hit. Alert = shows in Alerts and on Telegram. Urgent = red alert. The word rules and the AI both follow this list.',
+  bad_reset:'Back to defaults', bad_reset_q:'Set every topic back to its default level?', bad_changed:'changed', lv: { off:'Off', low:'Notice', medium:'Alert', high:'Urgent' }, night_warn:'⚠ At this hour nobody will type the passcode, so the check-in will be skipped. Pick a time the kid is home and awake.', stopped:'Kids Guard is stopped', stopped_p:'You can close this tab. Open KidsGuard.exe to start it again.',
  },
  he: { tabs: { overview:'סקירה' }, recent:'התראות אחרונות', see_all:'הכול',
   kpi_alerts:'התראות · 7 ימים', kpi_high:'התראות אדומות · 7 ימים', kpi_msgs:'הודעות נבדקו · 7 ימים', kpi_next:'הבדיקה הבאה',
@@ -349,7 +365,8 @@ const EXTRA = {
   night_h:'בדיקה יומית', night_p:'בשעה הזו האפליקציה מצפצפת לכם (במחשב ובטלגרם): פתחו את האייפון של הילד/ה והקלידו את הקוד. iOS מבקש אותו לפני כל גיבוי. אחר כך הסריקה רצה ב-Wi-Fi.',
   scan_q:'לפני הסריקה:\n\n1. פתחו את נעילת האייפון (מסך דלוק, Wi-Fi של הבית).\n2. כשהוא מבקש, הקלידו את הקוד כדי לאשר את הגיבוי.\n\nבלי זה הסריקה לא יכולה לרוץ.',
   unlock_hint:'🔓 בכל סריקה האייפון צריך להיות פתוח, ולהקליד את הקוד כשהוא מבקש (חוק של iOS).', none_yet:'אין התראות. 🎉',
-  ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים', night_warn:'⚠ בשעה כזו אף אחד לא יקליד את הקוד, והבדיקה תדולג. בחרו שעה שהילד/ה בבית וער/ה.', stopped:'Kids Guard נעצר', stopped_p:'אפשר לסגור את הלשונית. פתחו את KidsGuard.exe כדי להפעיל שוב.',
+  ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים', bad_h:'מה נחשב הודעה רעה', bad_p:'בחרו רמה לכל נושא. לידיעה = מופיע רק יחד עם ממצא נוסף. התראה = מופיע בהתראות ובטלגרם. דחוף = התראה אדומה. כללי המילים וה-AI פועלים לפי הרשימה הזו.',
+  bad_reset:'חזרה לברירת המחדל', bad_reset_q:'להחזיר את כל הנושאים לרמת ברירת המחדל?', bad_changed:'שונה', lv: { off:'כבוי', low:'לידיעה', medium:'התראה', high:'דחוף' }, night_warn:'⚠ בשעה כזו אף אחד לא יקליד את הקוד, והבדיקה תדולג. בחרו שעה שהילד/ה בבית וער/ה.', stopped:'Kids Guard נעצר', stopped_p:'אפשר לסגור את הלשונית. פתחו את KidsGuard.exe כדי להפעיל שוב.',
  },
 };
 function merge(a, b) { for (const [k, x] of Object.entries(b)) a[k] = (x && typeof x === 'object' && !Array.isArray(x)) ? merge(a[k] || {}, x) : x; return a; }
@@ -469,8 +486,18 @@ async function showPw() { const j = await (await fetch(`/api/phones/${editId}/pa
 async function saveEdit() { const j = await post(`/api/phones/${editId}/edit`, null, { kid: v('ed-kid'), password: v('ed-pw') }); if (j && j.ok) editDlg.close(); }
 async function findChat() { const j = await post('/api/telegram/find-chat'); if (j && j.ok) alert(t('tg_found', { c: j.chat })); }
 async function checkUpdate() { await post('/api/update/check'); fillSettings(); }
+let TOPICS = [];
+const LV = ['off', 'low', 'medium', 'high'];
+async function loadTopics() { TOPICS = (await (await fetch('/api/topics')).json()).topics; drawTopics(); }
+function drawTopics() {
+  $('topics').innerHTML = TOPICS.map(x => `<div class="topic"><span class="nm">${x.locked ? '🔒 ' : ''}${esc(L === 'he' ? x.label_he : x.label)}${x.level !== x.default ? `<small>${esc(t('bad_changed'))}</small>` : ''}</span>
+    <span class="seg">${LV.map(l => `<button class="${l} ${x.level === l ? 'on' : ''}" ${l === 'off' && x.locked ? 'disabled' : ''} onclick="setTopic('${x.id}','${l}')">${esc(t('lv.' + l))}</button>`).join('')}</span></div>`).join('');
+}
+async function setTopic(id, l) { await post('/api/settings', null, { topics: { [id]: l } }); loadTopics(); }
+async function resetTopics() { if (!confirm(t('bad_reset_q'))) return; await post('/api/settings', null, { topics: Object.fromEntries(TOPICS.map(x => [x.id, x.default])) }); loadTopics(); }
 function fillSettings() {
   if (!S) return; const s = S.settings;
+  if (!TOPICS.length) loadTopics();
   document.querySelectorAll('input[name=engine]').forEach(r => { r.checked = r.value === s.engine; r.parentElement.classList.toggle('on', r.checked); r.onchange = () => saveSet({ engine: r.value }); });
   $('ai_provider').value = s.ai_provider; $('ai_model').value = s.ai_model; $('ai_model').placeholder = t('model_def', { m: S.ai_default_model[s.ai_provider] });
   $('ai_key').value = s.ai_key; $('telegram_token').value = s.telegram_token;
