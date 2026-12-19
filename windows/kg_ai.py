@@ -16,11 +16,25 @@ INTRO = (
 )
 
 
+RETRY_WAIT = (5, 20, 60)  # busy AI (429/500/502/503/504): try again after these seconds
+
+
 def _post(url, headers, body, timeout=60):
-    req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
-                                 headers={"content-type": "application/json", **headers})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return json.loads(r.read().decode())
+    import time
+    import urllib.error
+    for i in range(len(RETRY_WAIT) + 1):
+        req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
+                                     headers={"content-type": "application/json", **headers})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            if e.code not in (429, 500, 502, 503, 504) or i == len(RETRY_WAIT):
+                raise
+        except (TimeoutError, urllib.error.URLError):
+            if i == len(RETRY_WAIT):
+                raise
+        time.sleep(RETRY_WAIT[i])
 
 
 def ask(provider, key, model, prompt):

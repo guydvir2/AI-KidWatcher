@@ -60,8 +60,9 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.7.1"
+VERSION = "0.7.2"
 CHANGES = [
+    ("0.7.2", "Curses are now low (alert only together with another hit). AI retries when the service is busy (503)."),
     ("0.7.1", "New built-in categories: pornography, curses, asking for photos/video, flattery/seduction; grooming extended."),
     ("0.7.0", "Tray icon next to the clock: open, scan all now, quit. A red dot shows open alerts. Stop the app now really stops it. Clear warnings: unlock the iPhone and type its passcode for every scan; night-time check-in warning."),
     ("0.6.1", "Fix: update check, Telegram and AI failed with 'certificate verify failed' on some PCs."),

@@ -51,7 +51,7 @@ categories:
   curses:
     label: "Curses / swearing"
     label_he: "קללות"
-    severity: medium
+    severity: low
     keywords: [fuck, fucking, fuck you, motherfucker, bitch, slut, whore, asshole, dickhead, cunt, bastard,
                בן זונה, בת זונה, זונה, שרמוטה, כוס אמא, כוס אמק, כוסית, מניאק, יא חרא, חרא עליך, מזדיין, לך תזדיין, לכי תזדייני, יא בהמה, טמבל, דביל]
   bullying:
