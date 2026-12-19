@@ -25,7 +25,7 @@ jobs:
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
           Move-Item "$env:RUNNER_TEMP\libusb-win32-bin-1.4.0.2" windows\libusb-win32
           (Get-AuthenticodeSignature windows\libusb-win32\bin\libusb0.cat).Status
-      - run: pyinstaller --onefile --console --name KidsGuardProbe --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --exclude-module tkinter --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
+      - run: pyinstaller --onefile --console --name KidsGuardProbe --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --recursive-copy-metadata iphone_backup_decrypt --exclude-module tkinter --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
       - name: Self test (offline), timed
         shell: pwsh
         run: |

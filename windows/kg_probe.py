@@ -437,6 +437,9 @@ if __name__ == "__main__":
         say(f"CRASH: {type(e).__name__}: {e}")
         if _logf:
             _logf.write(traceback.format_exc())
+        if "--selftest" in sys.argv:
+            traceback.print_exc()
+            sys.exit(1)
     if "--selftest" not in sys.argv:
         try:
             ask("Press Enter to close.")
