@@ -3,6 +3,8 @@ on:
   push:
     paths: ["windows/**", "ios/kg_ios.py", "ios/requirements.txt", ".github/workflows/windows-probe.yml"]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -23,15 +25,23 @@ jobs:
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
           Move-Item "$env:RUNNER_TEMP\libusb-win32-bin-1.4.0.2" windows\libusb-win32
           (Get-AuthenticodeSignature windows\libusb-win32\bin\libusb0.cat).Status
-      - run: pyinstaller --onedir --console --name KidsGuardProbe --paths ios --paths windows --collect-all pymobiledevice3 --collect-all iphone_backup_decrypt --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
-      - name: Self test (offline)
-        run: dist\KidsGuardProbe\KidsGuardProbe.exe --selftest
-      - name: Add launcher that keeps the window open even after a hard crash
+      - run: pyinstaller --onefile --console --name KidsGuardProbe --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --exclude-module tkinter --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
+      - name: Self test (offline), timed
         shell: pwsh
         run: |
-          Set-Content dist\KidsGuardProbe\START-HERE.cmd "@echo off`r`ncd /d %~dp0`r`nKidsGuardProbe.exe`r`necho.`r`necho Finished. The log is probe-report.txt in this folder.`r`npause" -Encoding ascii
+          $t = Measure-Command { dist\KidsGuardProbe.exe --selftest | Out-Host }
+          "exe size: {0:N1} MB, selftest incl. start: {1:N1} s" -f ((Get-Item dist\KidsGuardProbe.exe).Length/1MB), $t.TotalSeconds
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: KidsGuardProbe
-          path: dist/KidsGuardProbe/
+          path: dist/KidsGuardProbe.exe
           retention-days: 30
+      - name: Publish to the fixed "probe-latest" download (branch builds only)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        shell: pwsh
+        run: |
+          gh release view probe-latest 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create probe-latest --prerelease --title "Kids Guard Windows probe (latest test build)" --notes "Test build. Download KidsGuardProbe.exe and run it." --target $env:GITHUB_SHA }
+          gh release upload probe-latest dist\KidsGuardProbe.exe --clobber

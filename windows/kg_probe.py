@@ -361,6 +361,19 @@ def selftest():
     if (RES / "libusb-win32" / "bin" / "libusb0.cat").exists():
         say("driver files bundled OK")
     import usb.backend.libusb0  # noqa: F401  (bundled)
+    # everything pairing and the Wi-Fi scan import must be in the exe
+    from pymobiledevice3.lockdown import create_using_usbmux, create_using_mobdev2  # noqa: F401
+    from pymobiledevice3.services.mobilebackup2 import Mobilebackup2Service, BackupSelection  # noqa: F401
+    from iphone_backup_decrypt import EncryptedBackup  # noqa: F401
+
+    async def bonjour():
+        try:
+            await create_using_mobdev2(pair_records=Path(tempfile.mkdtemp()), timeout=1)
+        except ImportError:
+            raise
+        except Exception as e:
+            return type(e).__name__
+    say(f"Wi-Fi lookup runs: {asyncio.run(bonjour())}")
     if os.name == "nt":
         run_driver("status", admin=False)  # read-only PowerShell check
         be = usb.backend.libusb0.get_backend(find_library=lambda _: str(libusb_dll()))
