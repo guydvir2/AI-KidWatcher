@@ -41,8 +41,28 @@ import kg_rules  # noqa: E402
 import kg_ai  # noqa: E402
 from kg_store import Store  # noqa: E402
 
-VERSION = "0.6.0"
+
+def _https_setup():
+    """Some Windows PCs miss root certificates (they are fetched on demand), so HTTPS from the exe failed with
+    CERTIFICATE_VERIFY_FAILED. Trust Mozilla's list (certifi, bundled) plus the Windows store."""
+    import ssl
+    try:
+        import certifi
+        ctx = ssl.create_default_context(cafile=certifi.where())
+    except Exception:
+        ctx = ssl.create_default_context()
+    try:
+        ctx.load_default_certs()
+    except Exception:
+        pass
+    ssl._create_default_https_context = lambda *a, **k: ctx
+
+
+_https_setup()
+
+VERSION = "0.6.1"
 CHANGES = [
+    ("0.6.1", "Fix: update check, Telegram and AI failed with 'certificate verify failed' on some PCs."),
     ("0.6.0", "New dashboard (overview numbers, charts per kid, alert table). Daily check-in: the app beeps you "
               "(PC + Telegram) to type the iPhone passcode, waits up to 30 min, reminds once, logs skipped."),
     ("0.5.0", "Hebrew/English, one scan bar with time left, scan history per kid, edit name + password, "
@@ -888,6 +908,10 @@ def selftest():
         assert b"Kids Guard" in page and st["version"] == VERSION and st["phones"][0]["kid"] == "Test"
         srv.shutdown()
         P.say("web page + API OK")
+    import certifi
+    P.say(f"certificates bundled: {Path(certifi.where()).exists()}")
+    u = check_update()  # live HTTPS to GitHub (informational: CI may be rate limited)
+    P.say(f"update check: latest={u.get('latest')} error={u.get('error')}")
     STORE = real
     P.say("APP SELFTEST OK")
 

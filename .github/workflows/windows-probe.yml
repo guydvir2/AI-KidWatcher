@@ -55,7 +55,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { gh release create probe-latest --prerelease --title "Kids Guard Windows probe (latest test build)" --notes "Test build. Download KidsGuardProbe.exe and run it." --target $env:GITHUB_SHA }
           gh release upload probe-latest dist\KidsGuardProbe.exe --clobber
       - name: Build the all-in-one app (KidsGuard.exe)
-        run: pyinstaller --onefile --windowed --name KidsGuard --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --recursive-copy-metadata iphone_backup_decrypt --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --hidden-import kg_probe --add-data "windows/driver.ps1;." --add-data "rules.yml;." --add-data "windows/web;web" --add-data "windows/libusb-win32;libusb-win32" windows/kg_app.py
+        run: pyinstaller --onefile --windowed --name KidsGuard --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --recursive-copy-metadata iphone_backup_decrypt --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --hidden-import kg_probe --collect-data certifi --add-data "windows/driver.ps1;." --add-data "rules.yml;." --add-data "windows/web;web" --add-data "windows/libusb-win32;libusb-win32" windows/kg_app.py
       - name: App self test (offline), timed
         shell: pwsh
         run: |
