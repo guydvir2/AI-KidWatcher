@@ -179,6 +179,7 @@
       <div class="panel">
         <h2 data-i="night_h"></h2>
         <p class="mut" data-i="night_p"></p>
+        <p class="bad" id="nightwarn" hidden></p>
         <div class="row"><input id="scan_time" type="time"><button class="main" onclick="saveSet({scan_time: v('scan_time')})" data-i="save"></button></div>
         <label><input id="autostart" type="checkbox" onchange="saveSet({autostart: this.checked})"> <span data-i="autostart"></span></label>
         <label data-i="keep_days"></label>
@@ -331,7 +332,7 @@ const EXTRA = {
   code: { skipped_locked:'Check-in skipped: nobody typed the passcode.', skipped_not_found:'Check-in skipped: the iPhone was not home.' },
   night_h:'Daily check-in', night_p:'At this time the app beeps you (PC + Telegram): unlock the kid\'s iPhone and type its passcode. iOS asks for it before every backup. Then the scan runs over Wi-Fi.',
   scan_q:'Scan now? The iPhone will ask for its passcode.', none_yet:'No alerts. 🎉',
-  ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet', stopped:'Kids Guard is stopped', stopped_p:'You can close this tab. Open KidsGuard.exe to start it again.',
+  ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet', night_warn:'⚠ At this hour nobody will type the passcode, so the check-in will be skipped. Pick a time the kid is home and awake.', stopped:'Kids Guard is stopped', stopped_p:'You can close this tab. Open KidsGuard.exe to start it again.',
  },
  he: { tabs: { overview:'סקירה' }, recent:'התראות אחרונות', see_all:'הכול',
   kpi_alerts:'התראות · 7 ימים', kpi_high:'התראות אדומות · 7 ימים', kpi_msgs:'הודעות נבדקו · 7 ימים', kpi_next:'הבדיקה הבאה',
@@ -346,7 +347,7 @@ const EXTRA = {
   code: { skipped_locked:'הבדיקה דולגה: לא הוקלד קוד.', skipped_not_found:'הבדיקה דולגה: האייפון לא היה בבית.' },
   night_h:'בדיקה יומית', night_p:'בשעה הזו האפליקציה מצפצפת לכם (במחשב ובטלגרם): פתחו את האייפון של הילד/ה והקלידו את הקוד. iOS מבקש אותו לפני כל גיבוי. אחר כך הסריקה רצה ב-Wi-Fi.',
   scan_q:'לסרוק עכשיו? האייפון יבקש את הקוד.', none_yet:'אין התראות. 🎉',
-  ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים', stopped:'Kids Guard נעצר', stopped_p:'אפשר לסגור את הלשונית. פתחו את KidsGuard.exe כדי להפעיל שוב.',
+  ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים', night_warn:'⚠ בשעה כזו אף אחד לא יקליד את הקוד, והבדיקה תדולג. בחרו שעה שהילד/ה בבית וער/ה.', stopped:'Kids Guard נעצר', stopped_p:'אפשר לסגור את הלשונית. פתחו את KidsGuard.exe כדי להפעיל שוב.',
  },
 };
 function merge(a, b) { for (const [k, x] of Object.entries(b)) a[k] = (x && typeof x === 'object' && !Array.isArray(x)) ? merge(a[k] || {}, x) : x; return a; }
@@ -473,6 +474,7 @@ function fillSettings() {
   $('ai_key').value = s.ai_key; $('telegram_token').value = s.telegram_token;
   $('scan_time').value = s.scan_time; $('autostart').checked = s.autostart; $('auto_update').checked = s.auto_update; $('keep_days').value = s.keep_days;
   $('keyhelp').textContent = t('keyhelp.' + s.ai_provider);
+  const hh = +s.scan_time.slice(0, 2); $('nightwarn').hidden = !(hh >= 23 || hh < 6); $('nightwarn').textContent = t('night_warn');
   $('tgchat').textContent = s.telegram_chat ? t('tg_on', { c: s.telegram_chat }) : t('tg_off');
   $('appinfo').innerHTML = `<b>${esc(t('version', { v: S.version }))}</b>`;
   $('changes').innerHTML = S.changes.map(([ver, txt]) => `<p style="margin:4px 0"><b>v${esc(ver)}</b> ${esc(txt)}</p>`).join('');
