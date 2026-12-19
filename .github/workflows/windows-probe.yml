@@ -1,7 +1,7 @@
-name: Windows probe exe
+name: Windows probe + app exe
 on:
   push:
-    paths: ["windows/**", "ios/kg_ios.py", "ios/kg_rules.py", "rules.yml", "ios/requirements.txt", ".github/workflows/windows-probe.yml"]
+    paths: ["windows/**", "ios/kg_ios.py", "ios/kg_rules.py", "rules.yml", "ios/requirements.txt", "windows/web/**", ".github/workflows/windows-probe.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -54,3 +54,20 @@ jobs:
           gh release view probe-latest 2>$null
           if ($LASTEXITCODE -ne 0) { gh release create probe-latest --prerelease --title "Kids Guard Windows probe (latest test build)" --notes "Test build. Download KidsGuardProbe.exe and run it." --target $env:GITHUB_SHA }
           gh release upload probe-latest dist\KidsGuardProbe.exe --clobber
+      - name: Build the all-in-one app (KidsGuard.exe)
+        run: pyinstaller --onefile --windowed --name KidsGuard --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --recursive-copy-metadata iphone_backup_decrypt --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --hidden-import kg_probe --add-data "windows/driver.ps1;." --add-data "rules.yml;." --add-data "windows/web;web" --add-data "windows/libusb-win32;libusb-win32" windows/kg_app.py
+      - name: App self test (offline), timed
+        shell: pwsh
+        run: |
+          $t = Measure-Command { Start-Process dist\KidsGuard.exe -ArgumentList '--selftest' -Wait -NoNewWindow }
+          Get-Content dist\selftest.txt
+          if (-not (Select-String -Path dist\selftest.txt -Pattern 'APP SELFTEST OK' -Quiet)) { throw 'app selftest failed' }
+          "exe size: {0:N1} MB, selftest incl. start: {1:N1} s" -f ((Get-Item dist\KidsGuard.exe).Length/1MB), $t.TotalSeconds
+      - name: Publish to the fixed "app-latest" download
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        shell: pwsh
+        run: |
+          gh release view app-latest 2>$null
+          if ($LASTEXITCODE -ne 0) { gh release create app-latest --prerelease --title "Kids Guard for Windows (latest test build)" --notes "Test build. Download KidsGuard.exe and run it. It opens its page in your browser." --target $env:GITHUB_SHA }
+          gh release upload app-latest dist\KidsGuard.exe --clobber

@@ -1,0 +1,289 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kids Guard</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1420; --card:#182033; --line:#2a3654; --mut:#8a97b3; --ok:#3ecf8e; --warn:#f5a524; --bad:#f25f5c; --blue:#4ea1ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:#e8edf7; }
+  header { padding:18px 22px 10px; display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  h1 { font-size:21px; margin:0; flex:1; }
+  .chip { font-size:12px; padding:3px 10px; border-radius:99px; background:#24304a; color:var(--mut); }
+  .chip.on { background:#1d4a38; color:var(--ok); }
+  nav { display:flex; gap:6px; padding:0 22px 14px; flex-wrap:wrap; }
+  nav button { background:transparent; border:1px solid var(--line); } nav button.on { background:var(--line); }
+  section { padding:0 22px 22px; max-width:1100px; }
+  h3 { margin:6px 0 10px; font-size:16px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); gap:14px; }
+  .card { background:var(--card); border-radius:14px; padding:16px; }
+  .card h2 { margin:0 0 4px; font-size:18px; display:flex; align-items:center; gap:8px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--ok); flex:none; } .dot.scan { background:var(--blue); } .dot.bad { background:var(--bad); }
+  .tag { font-size:11px; padding:2px 8px; border-radius:99px; background:#24304a; color:var(--mut); margin-left:auto; font-weight:400; }
+  .mut { color:var(--mut); font-size:13px; } .bad { color:var(--bad); } .ok { color:var(--ok); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; align-items:center; }
+  button { background:#2a3654; color:#e8edf7; border:0; border-radius:8px; padding:7px 13px; cursor:pointer; font:inherit; font-size:13px; }
+  button:hover { background:#34436a; } button:disabled { opacity:.5; cursor:default; } button.danger { color:var(--bad); }
+  button.main { background:#2563eb; } button.main:hover { background:#1d4fd8; }
+  select, input { background:#0f1420; color:#e8edf7; border:1px solid var(--line); border-radius:8px; padding:7px 10px; font:inherit; font-size:13px; }
+  label { display:block; margin:10px 0 4px; font-size:13px; color:var(--mut); }
+  .empty { padding:22px; color:var(--mut); background:var(--card); border-radius:12px; }
+  .feed { display:flex; flex-direction:column; gap:8px; }
+  .ev { background:var(--card); border-radius:12px; padding:12px 14px; border-left:4px solid var(--line); }
+  .ev.high { border-left-color:var(--bad); } .ev.medium { border-left-color:var(--warn); } .ev.low { border-left-color:#e6d34c; }
+  .ev.summary { border-left-color:var(--blue); } .ev.error { border-left-color:var(--bad); } .ev.info { border-left-color:var(--ok); }
+  .ev .t { font-weight:600; } .ev .q { margin:6px 0 2px; padding:7px 10px; background:#0f1420; border-radius:8px; white-space:pre-wrap; unicode-bidi:plaintext; }
+  .ev .meta { color:var(--mut); font-size:12px; margin-top:4px; }
+  .cat { background:var(--card); border-radius:12px; padding:14px; margin-bottom:12px; }
+  .cat h4 { margin:0 0 8px; font-size:15px; display:flex; gap:8px; align-items:center; }
+  .sev { font-size:11px; padding:2px 8px; border-radius:99px; font-weight:400; }
+  .sev.high { background:#4a1d1d; color:var(--bad); } .sev.medium { background:#4a3a1d; color:var(--warn); } .sev.low { background:#45421d; color:#e6d34c; }
+  .kw { display:inline-block; font-size:12px; padding:3px 9px; border-radius:99px; background:#24304a; margin:0 6px 6px 0; unicode-bidi:plaintext; }
+  .kw.mine { background:#1d3a4a; color:#9fd3ff; } .kw.mine b { cursor:pointer; margin-left:6px; color:var(--mut); }
+  .help { background:var(--card); border-radius:12px; padding:14px; margin-bottom:14px; } .help p { margin:4px 0; }
+  .job { background:#101a30; border:1px solid #23406e; border-radius:12px; padding:12px 14px; margin:0 22px 14px; max-width:1056px; }
+  .job pre { margin:8px 0 0; max-height:220px; overflow:auto; font:12px/1.4 Consolas, monospace; color:#b9c6e0; white-space:pre-wrap; }
+  .eng { display:grid; gap:8px; } .eng label { display:flex; gap:10px; align-items:flex-start; background:#0f1420; border:1px solid var(--line); border-radius:10px; padding:10px; margin:0; color:#e8edf7; cursor:pointer; }
+  .eng label.on { border-color:#2563eb; } .eng input { margin-top:3px; } .eng small { display:block; color:var(--mut); }
+  dialog { background:var(--card); color:#e8edf7; border:1px solid var(--line); border-radius:14px; padding:20px; width:min(460px, 92vw); }
+  dialog::backdrop { background:#0008; } ol { padding-left:20px; margin:8px 0; } ol li { margin:4px 0; }
+  .banner { background:#1d3a4a; border-radius:12px; padding:12px 14px; margin-bottom:14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🛡️ Kids Guard</h1>
+  <span id="chips"></span>
+</header>
+<nav>
+  <button id="t-alerts" class="on" onclick="tab('alerts')">Alerts</button>
+  <button id="t-phones" onclick="tab('phones')">Phones</button>
+  <button id="t-rules" onclick="tab('rules')">Rules</button>
+  <button id="t-settings" onclick="tab('settings')">Settings</button>
+</nav>
+<div id="job" class="job" hidden></div>
+
+<div id="alerts">
+<section>
+  <h3>Alerts &amp; scan summaries
+    <span class="row" style="margin:0 0 0 auto">
+      <select id="f-phone" onchange="loadEvents()"><option value="">All kids</option></select>
+      <select id="f-kind" onchange="loadEvents()"><option value="">Everything</option><option value="alert">Alerts only</option><option value="summary">Scan summaries</option><option value="error">Problems</option></select>
+      <button class="danger" onclick="clearFeed()">Clear</button>
+    </span>
+  </h3>
+  <div class="feed" id="feed"></div>
+  <p class="mut" id="keep"></p>
+</section>
+</div>
+
+<div id="phones" hidden>
+<section>
+  <div id="probe"></div>
+  <h3>Kids' phones <button class="main" onclick="addDlg.showModal()">+ Add a phone</button>
+    <button onclick="post('/api/scan-all')">Scan all now</button></h3>
+  <div class="grid" id="cards"></div>
+  <p class="mut" id="next"></p>
+</section>
+</div>
+
+<div id="rules" hidden>
+<section>
+  <div class="help">
+    <p><b>How alerts are decided.</b> Every message, sent or received, in groups and private chats, is checked against these words.</p>
+    <p><span class="sev high">high</span> or <span class="sev medium">medium</span>: alert. <span class="sev low">low</span>: alert only with another hit, for example a <b>new contact</b> asking for a password.</p>
+    <p id="engine" class="mut"></p>
+    <p class="mut">Grey words are built in. <span class="kw mine">Blue</span> words are yours. They work from the next scan.</p>
+  </div>
+  <div id="cats"></div>
+  <div class="cat">
+    <h4>Add your own category</h4>
+    <div class="row">
+      <input id="nc-label" placeholder="Name, e.g. Gambling">
+      <select id="nc-sev"><option value="high">high</option><option value="medium" selected>medium</option><option value="low">low</option></select>
+      <input id="nc-kw" placeholder="Words, comma separated" style="flex:1;min-width:200px">
+      <button onclick="addCat()">Add</button>
+    </div>
+  </div>
+</section>
+</div>
+
+<div id="settings" hidden>
+<section class="grid" style="align-items:start">
+  <div class="card">
+    <h2>Who checks the messages</h2>
+    <div class="eng" id="eng">
+      <label><input type="radio" name="engine" value="rules"><span><b>Word rules only</b><small>Free. Nothing leaves this PC. Can miss things said in other words.</small></span></label>
+      <label><input type="radio" name="engine" value="rules+ai"><span><b>Word rules + AI second look</b><small>Fewer false alarms. Only flagged messages (with 5 lines before) go to the AI. Red alerts always come through.</small></span></label>
+      <label><input type="radio" name="engine" value="ai"><span><b>AI reads every new message</b><small>Catches the most. All new messages go to the AI company. Word rules still run as a safety net.</small></span></label>
+    </div>
+    <label>AI</label>
+    <div class="row" style="margin:0">
+      <select id="ai_provider"><option value="gemini">Google Gemini (free key)</option><option value="claude">Anthropic Claude</option><option value="openai">OpenAI ChatGPT</option></select>
+      <input id="ai_model" placeholder="model (default)" style="width:170px">
+    </div>
+    <label>API key</label>
+    <input id="ai_key" type="password" placeholder="paste the key" style="width:100%">
+    <p class="mut" id="keyhelp"></p>
+    <div class="row"><button class="main" onclick="saveAi()">Save</button><button onclick="post('/api/ai/test', null, true)">Test the key</button></div>
+  </div>
+  <div class="card">
+    <h2>Nightly scan</h2>
+    <p class="mut">Phones are checked over Wi-Fi every night. This PC must be on, and the phone at home on Wi-Fi.</p>
+    <div class="row"><input id="scan_time" type="time"><button class="main" onclick="saveSet({scan_time: v('scan_time')})">Save</button></div>
+    <label><input id="autostart" type="checkbox" onchange="saveSet({autostart: this.checked})"> Start Kids Guard with Windows</label>
+    <label>Keep alerts for (days)</label>
+    <div class="row" style="margin:0"><input id="keep_days" type="number" min="1" max="365" style="width:90px"><button onclick="saveSet({keep_days: v('keep_days')})">Save</button></div>
+  </div>
+  <div class="card">
+    <h2>Telegram (optional)</h2>
+    <p class="mut">Get alerts on your phone too. In Telegram open <b>@BotFather</b>, send <b>/newbot</b>, paste the token here. Then send any message to your new bot and press <b>Find my chat</b>.</p>
+    <input id="telegram_token" type="password" placeholder="bot token" style="width:100%">
+    <div class="row"><button class="main" onclick="saveSet({telegram_token: v('telegram_token')})">Save token</button>
+      <button onclick="findChat()">Find my chat</button><button onclick="post('/api/telegram/test')">Send test</button></div>
+    <p class="mut" id="tgchat"></p>
+  </div>
+  <div class="card">
+    <h2>App</h2>
+    <p class="mut" id="appinfo"></p>
+    <div class="row">
+      <button onclick="post('/api/driver/remove', 'Remove the USB driver? You will need it again only to add a phone.')">Remove USB driver</button>
+      <button class="danger" onclick="post('/api/quit', 'Stop Kids Guard? Night scans stop until you open it again.')">Stop the app</button>
+    </div>
+  </div>
+</section>
+</div>
+
+<dialog id="addDlg">
+  <h2 style="margin-top:0">Add a kid's iPhone</h2>
+  <ol>
+    <li>Plug the iPhone into this PC with a cable and unlock it.</li>
+    <li>Press <b>Start</b>. If Windows asks for permission, click <b>Yes</b> (first time only).</li>
+    <li>On the iPhone tap <b>Trust</b> and type its passcode.</li>
+    <li>When it says done, unplug. Next checks happen over Wi-Fi.</li>
+  </ol>
+  <label>Kid's name</label><input id="add-kid" placeholder="e.g. Or" style="width:100%">
+  <label>Backup password (leave empty and the app makes one for you)</label>
+  <input id="add-pw" type="password" placeholder="only if this iPhone already has one" style="width:100%">
+  <div class="row" style="justify-content:flex-end"><button onclick="addDlg.close()">Cancel</button><button class="main" onclick="addPhone()">Start</button></div>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id), v = (id) => $(id).value;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const when = (t) => t ? new Date(t).toLocaleString([], { dateStyle:'short', timeStyle:'short' }) : 'never';
+let S = null, curTab = 'alerts';
+async function post(u, confirmText, quietOk, body) {
+  if (confirmText && !confirm(confirmText)) return;
+  const r = await fetch(u, { method:'POST', headers:{'content-type':'application/json','x-kg':'1'}, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) alert('Did not work: ' + (j.error || r.status)); else if (j.text) alert(j.text); else if (!quietOk && !j.started) {}
+  refresh(); loadEvents(); return j;
+}
+function tab(t) {
+  curTab = t;
+  for (const x of ['alerts','phones','rules','settings']) { $(x).hidden = x !== t; $('t-'+x).classList.toggle('on', x === t); }
+  if (t === 'rules') loadRules(); if (t === 'settings') fillSettings();
+}
+const KIND = { summary:'Scan summary', error:'Problem', info:'Info' };
+async function loadEvents() {
+  const q = new URLSearchParams({ limit: 300, ...(v('f-phone') && {phone: v('f-phone')}), ...(v('f-kind') && {kind: v('f-kind')}) });
+  const j = await (await fetch('/api/events?' + q)).json();
+  $('keep').textContent = `Kept on this PC for ${j.keepDays} days, then deleted.`;
+  if (!j.events.length) { $('feed').innerHTML = '<div class="empty">Nothing yet. Add a phone in <b>Phones</b>; alerts and nightly summaries show here.</div>'; return; }
+  $('feed').innerHTML = j.events.map(e => `
+    <div class="ev ${e.kind === 'alert' ? esc(e.severity) : e.kind}">
+      <div class="t">${e.kind === 'alert' ? ({high:'🔴 ',medium:'🟠 ',low:'🟡 '}[e.severity] || '') : ''}${esc(e.title)}</div>
+      ${e.kind === 'alert' ? `<div class="mut">${esc(e.chat)}${e.isGroup ? ' (group)' : ' (private)'} · ${e.fromMe ? esc(e.kid) + ' wrote' : esc(e.who || 'Someone') + ' wrote'}</div>
+        <div class="q">${esc(e.text)}</div>
+        <div class="meta">Matched: ${(e.categories||[]).map(c => esc(c.label) + (c.kw ? ' ("' + esc(c.kw) + '")' : '')).join(', ')}${e.ai ? ' · AI: ' + esc(e.ai) : ''}</div>`
+      : e.text ? `<div class="mut">${esc(e.text)}</div>` : ''}
+      <div class="meta">${KIND[e.kind] ? KIND[e.kind] + ' · ' : ''}${e.sentAt ? 'sent ' + when(e.sentAt) + ' · ' : ''}checked ${when(e.at)}</div>
+    </div>`).join('');
+}
+async function clearFeed() { await post('/api/events/clear', 'Delete all alerts and summaries?', true); }
+async function loadRules() {
+  const j = await (await fetch('/api/rules')).json();
+  $('engine').textContent = { rules: 'Now: word rules only. Nothing leaves this PC.',
+    'rules+ai': 'Now: word rules + AI second look (Settings).', ai: 'Now: AI reads every new message; these words still alert as a safety net (Settings).' }[j.engine];
+  $('cats').innerHTML = j.categories.map(c => `
+    <div class="cat">
+      <h4>${esc(c.label)} <span class="sev ${esc(c.severity)}">${esc(c.severity)}</span>
+        ${c.custom ? `<span class="tag">yours</span><button class="danger" data-cat="${esc(c.id)}" onclick="editRule({action:'remove_category',category:this.dataset.cat},'Remove this category?')">Remove</button>` : ''}</h4>
+      <div>${c.keywords.map(k => k.custom
+        ? `<span class="kw mine">${esc(k.kw)}<b title="remove" data-cat="${esc(c.id)}" data-kw="${esc(k.kw)}" onclick="editRule({action:'remove_keyword',category:this.dataset.cat,keyword:this.dataset.kw})">×</b></span>`
+        : `<span class="kw">${esc(k.kw)}</span>`).join('') || '<span class="mut">No words yet.</span>'}</div>
+      <div class="row"><input data-cat="${esc(c.id)}" placeholder="Add a word or phrase" onkeydown="if(event.key==='Enter')addKw(this)"><button onclick="addKw(this.previousElementSibling)">Add</button></div>
+    </div>`).join('');
+}
+async function editRule(op, confirmText) {
+  if (confirmText && !confirm(confirmText)) return;
+  const r = await fetch('/api/rules/edit', { method:'POST', headers:{'content-type':'application/json','x-kg':'1'}, body: JSON.stringify(op) });
+  const j = await r.json().catch(() => ({})); if (!j.ok) alert('Did not work: ' + (j.error || r.status)); loadRules();
+}
+function addKw(el) { if (el.value.trim()) editRule({ action:'add_keyword', category: el.dataset.cat, keyword: el.value }); }
+function addCat() {
+  editRule({ action:'add_category', label: v('nc-label'), severity: v('nc-sev'), keywords: v('nc-kw').split(',').map(x => x.trim()).filter(Boolean) });
+  $('nc-label').value = ''; $('nc-kw').value = '';
+}
+async function addPhone() {
+  const j = await post('/api/phones/add', null, true, { kid: v('add-kid'), password: v('add-pw') });
+  if (j && j.ok) { addDlg.close(); $('add-pw').value = ''; }
+}
+async function importProbe() {
+  const kid = prompt('Kid\'s name for this iPhone:'); if (!kid) return;
+  const password = prompt('The backup password you chose in the test probe:'); if (!password) return;
+  await post('/api/phones/import-probe', null, true, { kid, password });
+}
+async function rename(id, old) { const kid = prompt('Name:', old); if (kid) await post(`/api/phones/${id}/rename`, null, true, { kid }); }
+async function showPw(id) { const j = await (await fetch(`/api/phones/${id}/password`)).json(); alert('Backup password of this iPhone:\n\n' + j.password + '\n\nKeep it safe. You need it only if you move the app to another PC.'); }
+async function findChat() { const j = await post('/api/telegram/find-chat', null, true); if (j && j.ok) alert('Connected to Telegram chat: ' + j.chat); }
+function fillSettings() {
+  if (!S) return; const s = S.settings;
+  document.querySelectorAll('input[name=engine]').forEach(r => { r.checked = r.value === s.engine; r.parentElement.classList.toggle('on', r.checked); r.onchange = () => saveSet({ engine: r.value }); });
+  $('ai_provider').value = s.ai_provider; $('ai_model').value = s.ai_model; $('ai_model').placeholder = S.ai_default_model[s.ai_provider] + ' (default)';
+  $('ai_key').value = s.ai_key; $('telegram_token').value = s.telegram_token;
+  $('scan_time').value = s.scan_time; $('autostart').checked = s.autostart; $('keep_days').value = s.keep_days;
+  $('keyhelp').innerHTML = { gemini: 'Free key: aistudio.google.com → Get API key.', claude: 'Key: console.anthropic.com (paid).', openai: 'Key: platform.openai.com (paid).' }[s.ai_provider];
+  $('tgchat').textContent = s.telegram_chat ? 'Chat connected (' + s.telegram_chat + ').' : 'No chat connected yet.';
+  $('appinfo').textContent = `Version ${S.version}. Data stays on this PC. Page: http://127.0.0.1:8765`;
+}
+$('ai_provider').onchange = () => saveSet({ ai_provider: v('ai_provider'), ai_model: '' });
+async function saveAi() { await saveSet({ ai_provider: v('ai_provider'), ai_model: v('ai_model'), ai_key: v('ai_key') }); }
+async function saveSet(ch) { await post('/api/settings', null, true, ch); fillSettings(); }
+async function refresh() {
+  S = await (await fetch('/api/status')).json();
+  const s = S.settings, eng = { rules:'Word rules', 'rules+ai':'Rules + AI', ai:'AI' }[s.engine];
+  $('chips').innerHTML = `<span class="chip on">${eng}</span> <span class="chip ${s.telegram_chat ? 'on' : ''}">Telegram ${s.telegram_chat ? 'on' : 'off'}</span> <span class="chip">v${esc(S.version)}</span>`;
+  const fp = $('f-phone'); if (fp.options.length !== S.phones.length + 1) fp.innerHTML = '<option value="">All kids</option>' + S.phones.map(p => `<option value="${esc(p.id)}">${esc(p.kid)}</option>`).join('');
+  const j = S.jobs.current || (S.jobs.last && Date.now()/1000 - S.jobs.last.ended < 600 ? S.jobs.last : null);
+  $('job').hidden = !j;
+  if (j) $('job').innerHTML = `<b>${j.state === 'running' ? '⏳' : j.state === 'done' ? '✅' : '❌'} ${esc(title(j.title))}</b>
+    ${j.state === 'failed' ? `<span class="bad"> · ${esc(j.error)}</span>` : ''}${S.jobs.waiting.length ? `<span class="mut"> · next: ${S.jobs.waiting.map(x => esc(title(x))).join(', ')}</span>` : ''}
+    <pre>${esc(j.log.join('\n'))}</pre>`;
+  if (j) { const pre = $('job').querySelector('pre'); pre.scrollTop = pre.scrollHeight; }
+  $('probe').innerHTML = S.probe_found ? `<div class="banner">Found <b>${esc(S.probe_found.name)}</b> already paired by the test probe. <button class="main" onclick="importProbe()">Use it (no USB needed)</button></div>` : '';
+  $('cards').innerHTML = S.phones.length ? S.phones.map(p => `
+    <div class="card">
+      <h2><span class="dot ${p.busy ? 'scan' : p.last && !p.last.ok ? 'bad' : ''}"></span>${esc(p.kid)}<span class="tag">iPhone</span></h2>
+      <div class="mut">${esc(p.name || '')}${p.ios ? ' · iOS ' + esc(p.ios) : ''}</div>
+      ${p.progress ? `<p>⏳ ${esc(p.progress)}</p>` : ''}
+      <p class="mut">Last scan: ${when(p.last_scan * 1000)}</p>
+      ${p.last ? `<p class="${p.last.ok ? 'ok' : 'bad'}">${p.last.ok ? '✓' : '✗'} ${esc(p.last.text)}</p>` : ''}
+      ${p.retry_at ? `<p class="mut">Trying again at ${when(p.retry_at * 1000)}</p>` : ''}
+      <div class="row">
+        <button class="main" onclick="post('/api/phones/${p.id}/scan')" ${p.busy ? 'disabled' : ''}>Scan now</button>
+        <button data-k="${esc(p.kid)}" onclick="rename('${p.id}', this.dataset.k)">Rename</button>
+        <button onclick="showPw('${p.id}')">Backup password</button>
+        <button class="danger" data-k="${esc(p.kid)}" onclick="post('/api/phones/${p.id}/remove', 'Remove ' + this.dataset.k + '\\'s iPhone from Kids Guard?')" ${p.busy ? 'disabled' : ''}>Remove</button>
+      </div>
+    </div>`).join('') : '<div class="empty">No phones yet. Press <b>+ Add a phone</b>.</div>';
+  $('next').textContent = S.phones.length ? `Next nightly scan: ${when(S.next_scan)}. This PC must be on, the phone on home Wi-Fi.` : '';
+  if (curTab === 'settings' && !document.activeElement.matches('input,select')) fillSettings();
+}
+function title(t) { const m = /^Scan (\w+)$/.exec(t); if (m) { const p = S.phones.find(x => x.id === m[1]); return 'Scanning ' + (p ? p.kid + "'s iPhone" : 'phone'); } return t; }
+refresh(); loadEvents(); setInterval(refresh, 2000); setInterval(loadEvents, 10000);
+</script>
+</body>
+</html>

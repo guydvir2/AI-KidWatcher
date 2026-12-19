@@ -1,0 +1,696 @@
+"""Kids Guard for Windows: the all-in-one app.
+
+Runs quietly on the parent's PC and serves its page at http://127.0.0.1:8765 :
+  Phones  - add a kid's iPhone (one USB pairing), rename, remove, scan now
+  Alerts  - flagged messages (groups + private, sent + received) and nightly scan summaries
+  Rules   - built-in word lists (bullying, threats, grooming...) plus the parent's own words
+  Settings- engine (word rules / rules + AI check / AI reads everything), AI provider and key,
+            nightly scan time, optional Telegram copy, start with Windows
+
+No Apple software. Nothing is sent to WhatsApp. Backups hold WhatsApp files only and are deleted
+after reading. Only alerts and counts are kept.
+
+  KidsGuard.exe               start (opens the page; a second start just opens the page)
+  KidsGuard.exe --background  start without opening the page (used by "start with Windows")
+  KidsGuard.exe --selftest    offline self test (used by the build)
+"""
+import os
+
+os.environ.setdefault("KG_APP_NAME", "KidsGuard")
+
+import asyncio  # noqa: E402
+import json  # noqa: E402
+import re  # noqa: E402
+import secrets  # noqa: E402
+import shutil  # noqa: E402
+import sys  # noqa: E402
+import tempfile  # noqa: E402
+import threading  # noqa: E402
+import time  # noqa: E402
+import traceback  # noqa: E402
+import urllib.parse  # noqa: E402
+import urllib.request  # noqa: E402
+import webbrowser  # noqa: E402
+from collections import Counter, defaultdict  # noqa: E402
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import kg_probe as P  # noqa: E402  (USB driver, our usbmuxd helper, logging)
+import kg_ios  # noqa: E402
+import kg_rules  # noqa: E402
+import kg_ai  # noqa: E402
+from kg_store import Store  # noqa: E402
+
+VERSION = "0.4.0"
+PORT = int(os.environ.get("KG_PORT", "8765"))
+APP = P.APP
+P.REPORT = APP / "kidsguard.log"
+WEB = P.RES / "web" if (P.RES / "web").exists() else Path(__file__).resolve().parent / "web"
+STORE = Store(APP, P.rules_path())
+PROBE_DIR = APP.parent / "KidsGuardProbe"
+
+
+# ------------------------------------------------------------------ jobs (one at a time)
+
+class Jobs:
+    """Pairing and scans run one at a time in a worker thread; the page shows the live log."""
+
+    def __init__(self):
+        self.q, self.cv = [], threading.Condition()
+        self.current, self.last = None, None
+        threading.Thread(target=self._worker, daemon=True, name="jobs").start()
+
+    def add(self, title, fn, phone=None):
+        with self.cv:
+            if any(j["title"] == title for j in self.q) or (self.current and self.current["title"] == title):
+                return False
+            self.q.append({"title": title, "fn": fn, "phone": phone, "log": [], "state": "waiting"})
+            self.cv.notify()
+        return True
+
+    def busy(self, phone=None):
+        js = ([self.current] if self.current else []) + self.q
+        return any(phone is None or j["phone"] == phone for j in js)
+
+    def post(self, msg):  # kg_probe.say() lands here while a job runs
+        if self.current is not None:
+            self.current["log"].append(msg)
+
+    def ask_password(self, prompt):
+        raise RuntimeError("password needed")  # the page always sends it up front
+
+    def _worker(self):
+        while True:
+            with self.cv:
+                while not self.q:
+                    self.cv.wait()
+                job = self.q.pop(0)
+                job.update(state="running", started=time.time())
+                self.current = job
+            try:
+                asyncio.run(job["fn"]())
+                job["state"] = "done"
+            except BaseException as e:
+                job["state"] = "failed"
+                job["error"] = str(e) or type(e).__name__
+                P.say(f"FAILED: {type(e).__name__}: {e}")
+                if P._logf:
+                    P._logf.write(traceback.format_exc())
+            job["ended"] = time.time()
+            with self.cv:
+                self.current, self.last = None, job
+
+    def view(self):
+        def v(j):
+            return j and {k: j.get(k) for k in ("title", "phone", "state", "error", "started", "ended")} | \
+                {"log": j["log"][-60:]}
+        return {"current": v(self.current), "last": v(self.last), "waiting": [j["title"] for j in self.q]}
+
+
+JOBS = Jobs()
+P.GUI = JOBS
+
+
+# ------------------------------------------------------------------ alerts out
+
+def telegram(text, settings=None):
+    s = settings or STORE.settings(reveal=True)
+    if not (s["telegram_token"] and s["telegram_chat"]):
+        return False
+    body = urllib.parse.urlencode({"chat_id": s["telegram_chat"], "text": text[:4000]}).encode()
+    try:
+        urllib.request.urlopen(f"https://api.telegram.org/bot{s['telegram_token']}/sendMessage", body, timeout=15)
+        return True
+    except Exception as e:
+        P.say(f"Telegram failed: {e}")
+        return False
+
+
+def notify(event, tg_text=None):
+    e = STORE.add_event(event)
+    if tg_text:
+        telegram(tg_text)
+    return e
+
+
+# ------------------------------------------------------------------ the check (rules / AI)
+
+SEV_ICON = {"high": "🔴", "medium": "🟠", "low": "🟡"}
+RANK = kg_rules.RANK
+
+
+def process(phone, db, now=None):
+    """Check new messages of one phone. Returns the summary dict. Saves alerts as events."""
+    s = STORE.settings(reveal=True)
+    now = now or time.time()
+    first = not phone.get("last_pk")
+    since_ts = now - s["first_scan_days"] * 86400 if first else None
+    msgs, chats, max_pk = kg_ios.read_messages(db, phone.get("last_pk") or 0, since_ts)
+    # context: earlier lines in the same chat
+    oldest = min((m["ts"] for m in msgs), default=now)
+    ctx_all, _, _ = kg_ios.read_messages(db, 0, oldest - 2 * 86400)
+    by_chat = defaultdict(list)
+    for m in ctx_all:
+        by_chat[m["chatId"]].append(m)
+
+    def context(m, n=5):
+        lst = by_chat[m["chatId"]]
+        i = next((k for k, x in enumerate(lst) if x["pk"] == m["pk"]), len(lst))
+        return lst[max(0, i - n):i]
+
+    known = set(phone.get("known_chats") or [])
+    rules = STORE.compiled_rules()
+    rule_res = {}
+    for i, m in enumerate(msgs):
+        new_contact = (not first) and (not m["isGroup"]) and (not m["fromMe"]) and m["chatId"] not in known
+        rule_res[i] = kg_rules.evaluate(rules, m["text"], new_contact)
+
+    engine, ai, ai_error = s["engine"], {}, None
+    if engine != "rules" and msgs:
+        if engine == "rules+ai":
+            items = [{"i": i, "msg": m, "context": context(m), "hits": rule_res[i]["hits"]}
+                     for i, m in enumerate(msgs) if rule_res[i]["alert"]]
+        else:
+            items = [{"i": i, "msg": m, "context": context(m, 3), "hits": rule_res[i]["hits"]}
+                     for i, m in enumerate(msgs)]
+        if items:
+            try:
+                ai = kg_ai.review(s["ai_provider"], s["ai_key"], s["ai_model"], items)
+            except Exception as e:
+                ai_error = f"{type(e).__name__}: {e}"
+                P.say(f"AI check failed, using word rules only: {ai_error}")
+
+    alerts, dismissed = [], 0
+    for i, m in enumerate(msgs):
+        r, a = rule_res[i], ai.get(i)
+        cats = [{"label": h["label"], "kw": h["kw"]} for h in r["hits"]]
+        sev = r["severity"] if r["alert"] else None
+        if engine == "rules+ai" and r["alert"] and a and not a["risky"] and r["severity"] != "high":
+            dismissed += 1  # AI says false alarm (high always goes through)
+            continue
+        if engine == "ai" and a and a["risky"]:
+            if not sev or RANK[a["severity"]] > RANK[sev]:
+                sev = a["severity"]
+            if not r["alert"]:
+                cats = [{"label": a["category"], "kw": None}]
+        if not sev:
+            continue
+        alerts.append((m, sev, cats, a))
+
+    kid = phone.get("kid") or phone.get("name") or "Kid"
+    for m, sev, cats, a in alerts:
+        who = f"{kid} wrote" if m["fromMe"] else f"{m['sender'] or 'Someone'} wrote"
+        where = f"{m['chatName']} ({'group' if m['isGroup'] else 'private'})"
+        title = f"{kid}: {', '.join(c['label'] for c in cats)}"
+        notify({"kind": "alert", "phone": phone["id"], "kid": kid, "severity": sev, "title": title,
+                "chat": m["chatName"], "isGroup": m["isGroup"], "fromMe": m["fromMe"], "who": m["sender"],
+                "text": m["text"][:600], "categories": cats, "ai": a["reason"] if a else None,
+                "sentAt": m["ts"] * 1000},
+               f"{SEV_ICON.get(sev, '')} Kids Guard: {title}\n{where}\n{who}: {m['text'][:400]}"
+               + (f"\nAI: {a['reason']}" if a and a.get("reason") else ""))
+
+    c = Counter((m["isGroup"], m["fromMe"]) for m in msgs)
+    sev_c = Counter(sev for _, sev, _, _ in alerts)
+    summary = {"messages": len(msgs), "alerts": len(alerts), "high": sev_c["high"], "medium": sev_c["medium"],
+               "low": sev_c["low"], "dismissed": dismissed, "ai_error": ai_error,
+               "chats": len({m["chatId"] for m in msgs}), "private_in": c[(False, False)],
+               "private_out": c[(False, True)], "group_in": c[(True, False)], "group_out": c[(True, True)]}
+    text = (f"{len(msgs)} new messages in {summary['chats']} chats "
+            f"(private {summary['private_in']} in / {summary['private_out']} out, "
+            f"groups {summary['group_in']} in / {summary['group_out']} out). "
+            f"{len(alerts)} alerts." + (f" AI dismissed {dismissed} false alarms." if dismissed else "")
+            + (f" AI failed: {ai_error}" if ai_error else ""))
+    notify({"kind": "summary", "phone": phone["id"], "kid": kid, "title": f"{kid}: scan done", "text": text,
+            "summary": summary})
+    known.update(m["chatId"] for m in ctx_all if not m["isGroup"])
+    known.update(chats)
+    STORE.update_phone(phone["id"], last_pk=max_pk, known_chats=sorted(known)[-5000:])
+    return summary
+
+
+# ------------------------------------------------------------------ device steps
+
+def _new_password():
+    return "KG-" + secrets.token_urlsafe(12)
+
+
+def _usb():
+    """Open our usbmuxd; install the USB driver first if it is not there yet (one admin prompt)."""
+    try:
+        return P.UsbMux().__enter__()
+    except Exception as e:
+        P.say(f"USB not ready ({e}). Installing the USB driver (one time).")
+    P.run_driver("install", admin=True)
+    time.sleep(3)
+    return P.UsbMux().__enter__()
+
+
+async def pair_phone(kid, password=None):
+    from pymobiledevice3.lockdown import create_using_usbmux
+    from pymobiledevice3.services.mobilebackup2 import Mobilebackup2Service
+    P.PAIR_DIR.mkdir(parents=True, exist_ok=True)
+    P.say(f"Adding {kid}'s iPhone. Keep it plugged in and unlocked.")
+    mux = _usb()
+    try:
+        P.say("Tap 'Trust' on the iPhone and enter its passcode (2 minutes).")
+        lockdown = await create_using_usbmux(serial=mux.serial, autopair=True, pair_timeout=120,
+                                             pairing_records_cache_folder=P.PAIR_DIR, usbmux_address=mux.addr)
+        async with lockdown:
+            await lockdown.set_enable_wifi_connections(True)
+            info = {"udid": lockdown.udid, "name": lockdown.all_values.get("DeviceName"),
+                    "ios": lockdown.product_version}
+            P.say(f"Paired: {info['name']} (iOS {info['ios']}). Wi-Fi sync on.")
+            async with Mobilebackup2Service(lockdown) as bk:
+                if await bk.get_will_encrypt():
+                    if not password:
+                        raise RuntimeError("This iPhone already has a backup password. Type it in the form and try again.")
+                    P.say("Checking the existing backup password…")
+                    await _with_unlock(lambda tmp: bk.change_password(backup_directory=tmp, old=password, new=password))
+                    P.say("Backup password OK.")
+                else:
+                    password = password or _new_password()
+                    P.say("Turning on encrypted backups (the app keeps the password for you).")
+                    await _with_unlock(lambda tmp: bk.change_password(backup_directory=tmp, new=password))
+                    P.say("Encrypted backups: ON")
+    finally:
+        mux.__exit__()
+    pid = STORE.save_phone(dict(info, kid=kid, password=password, paired_at=int(time.time()), state="paired"))
+    notify({"kind": "info", "phone": pid, "kid": kid, "title": f"{kid}'s iPhone added",
+            "text": f"{info['name']}, iOS {info['ios']}. Unplug it: from now on it is checked over Wi-Fi."})
+    P.say("Done. Unplug the iPhone. The first scan can run now (Scan now) or tonight.")
+
+
+async def _with_unlock(call):
+    for attempt in range(24):  # ~2 minutes
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                return await call(tmp)
+        except Exception as e:
+            if "208" not in str(e) and "locked" not in str(e).lower():
+                if "password" in str(e).lower() or "205" in str(e):
+                    raise RuntimeError("Wrong backup password for this iPhone.")
+                raise
+            if attempt == 0:
+                P.say("The iPhone is locked: unlock it and keep the screen on. Waiting…")
+            await asyncio.sleep(5)
+    raise RuntimeError("The iPhone stayed locked. Unlock it and try again.")
+
+
+async def scan_phone(pid):
+    from pymobiledevice3.lockdown import create_using_mobdev2
+    from pymobiledevice3.services.mobilebackup2 import BackupSelection, Mobilebackup2Service
+    phone = STORE.phone(pid, reveal=True)
+    if not phone:
+        raise RuntimeError("phone was removed")
+    kid = phone.get("kid") or phone.get("name")
+    STORE.update_phone(pid, state="scan", progress="Looking for the iPhone on Wi-Fi")
+    t0 = time.time()
+    try:
+        P.say(f"Scanning {kid}'s iPhone. Looking for it on Wi-Fi…")
+        lockdown = None
+        for attempt in range(3):
+            try:
+                lockdown = await create_using_mobdev2(udid=phone["udid"], pair_records=P.PAIR_DIR, timeout=10)
+                break
+            except Exception as e:
+                P.say(f"  try {attempt + 1}: not found yet ({type(e).__name__})")
+        if lockdown is None:
+            raise RuntimeError("iPhone not found on Wi-Fi (is it on the home Wi-Fi?)")
+        P.say(f"Found it at {getattr(lockdown, 'hostname', '?')}. Backing up WhatsApp only…")
+        work = Path(tempfile.mkdtemp(prefix="bk-", dir=str(APP)))
+        try:
+            async with lockdown:
+                async with Mobilebackup2Service(lockdown) as bk:
+                    last = [-10]
+
+                    def progress(p):
+                        if p - last[0] >= 10:
+                            last[0] = p
+                            P.say(f"  backup {p:.0f}%")
+                            STORE.update_phone(pid, progress=f"Backup {p:.0f}%")
+                    keep = Mobilebackup2Service.selection_filter_callback(BackupSelection.WHATSAPP.rules())
+                    try:
+                        await bk.backup(full=True, backup_directory=work, filter_callback=keep,
+                                        progress_callback=progress)
+                    except Exception as e:
+                        if "208" in str(e) or "locked" in str(e).lower():
+                            raise RuntimeError("The iPhone refused because it is locked.")
+                        raise
+            P.say(f"Backup done in {int(time.time() - t0)} s. Reading WhatsApp…")
+            STORE.update_phone(pid, progress="Checking messages")
+            kg_ios.PASSWORD = phone["password"]
+            with tempfile.TemporaryDirectory(dir=str(APP)) as tmp:
+                db = kg_ios.extract_whatsapp(work / phone["udid"], tmp)
+                summ = process(STORE.phone(pid), db)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+        P.say(f"Done: {summ['messages']} new messages, {summ['alerts']} alerts.")
+        STORE.update_phone(pid, state="paired", progress=None, last_scan=int(time.time()),
+                           last={"ok": True, "text": f"{summ['messages']} new messages, {summ['alerts']} alerts"},
+                           retries=0, retry_at=None)
+    except BaseException as e:
+        STORE.update_phone(pid, state="paired", progress=None, last_try=int(time.time()),
+                           last={"ok": False, "text": str(e)[:200]})
+        raise
+
+
+def remove_phone(pid):
+    p = STORE.remove_phone(pid)
+    for f in P.PAIR_DIR.glob(f"{p.get('udid', '-')}*.plist"):
+        f.unlink(missing_ok=True)
+    notify({"kind": "info", "phone": pid, "kid": p.get("kid"), "title": f"{p.get('kid')}'s iPhone removed",
+            "text": "Its pairing was deleted from this PC. Its alerts stay until cleared."})
+
+
+def import_probe(kid, password):
+    """Use a phone already paired by the test probe, without pairing again."""
+    st = json.loads((PROBE_DIR / "probe-state.json").read_text())
+    rec = PROBE_DIR / "pair" / f"{st['udid']}.plist"
+    if not rec.exists():
+        raise RuntimeError("the probe's pairing file is missing")
+    P.PAIR_DIR.mkdir(parents=True, exist_ok=True)
+    shutil.copy(rec, P.PAIR_DIR / rec.name)
+    pid = STORE.save_phone({"udid": st["udid"], "name": st.get("name"), "ios": st.get("ios"), "kid": kid,
+                            "password": password, "paired_at": st.get("paired_at"), "state": "paired"})
+    return pid
+
+
+def probe_found():
+    try:
+        st = json.loads((PROBE_DIR / "probe-state.json").read_text())
+    except Exception:
+        return None
+    if st.get("udid") and not STORE.phone(st["udid"]) and (PROBE_DIR / "pair" / f"{st['udid']}.plist").exists():
+        return {"name": st.get("name"), "ios": st.get("ios")}
+    return None
+
+
+# ------------------------------------------------------------------ nightly schedule
+
+def next_scan_at(s=None, now=None):
+    s = s or STORE.settings()
+    now = now or time.time()
+    h, m = map(int, s["scan_time"].split(":"))
+    lt = time.localtime(now)
+    t = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, h, m, 0, 0, 0, -1))
+    return t if t > now else t + 86400
+
+
+RETRY_MIN, RETRIES = 30, 4
+
+
+def scheduler_tick(state, now=None):
+    """Queue the nightly scans; retry a failed phone every 30 min, up to 4 times. Returns queued ids."""
+    now = now or time.time()
+    s = STORE.settings()
+    queued = []
+    due = next_scan_at(s, now) - 86400  # the most recent planned time
+    if state.get("last_run", 0) < due <= now and now - due < 6 * 3600:
+        state["last_run"] = now
+        for p in STORE.phones():
+            STORE.update_phone(p["id"], retries=0, retry_at=None)
+            queued.append(p["id"])
+    for p in STORE.phones():
+        if p["id"] in queued:
+            continue
+        if p.get("retry_at") and p["retry_at"] <= now:
+            STORE.update_phone(p["id"], retry_at=None)
+            queued.append(p["id"])
+    for pid in queued:
+        if not JOBS.busy(pid):
+            JOBS.add(f"Scan {pid}", _scan_with_retry(pid), phone=pid)
+    return queued
+
+
+def _scan_with_retry(pid):
+    async def run():
+        try:
+            await scan_phone(pid)
+        except BaseException:
+            p = STORE.phone(pid)
+            if p and (p.get("retries") or 0) < RETRIES:
+                STORE.update_phone(pid, retries=(p.get("retries") or 0) + 1, retry_at=time.time() + RETRY_MIN * 60)
+            elif p:
+                notify({"kind": "error", "phone": pid, "kid": p.get("kid"), "title": f"{p.get('kid')}: scan failed",
+                        "text": (p.get("last") or {}).get("text", "")},
+                       f"⚠️ Kids Guard: could not scan {p.get('kid')}'s iPhone tonight: {(p.get('last') or {}).get('text', '')}")
+            raise
+    return run
+
+
+def scheduler():
+    state = {"last_run": time.time()}
+    while True:
+        try:
+            scheduler_tick(state)
+        except Exception as e:
+            P.say(f"scheduler: {e}")
+        time.sleep(30)
+
+
+# ------------------------------------------------------------------ start with Windows
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def set_autostart(on):
+    if os.name != "nt" or not getattr(sys, "frozen", False):
+        return
+    import winreg
+    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as k:
+        if on:
+            winreg.SetValueEx(k, "KidsGuard", 0, winreg.REG_SZ, f'"{sys.executable}" --background')
+        else:
+            try:
+                winreg.DeleteValue(k, "KidsGuard")
+            except FileNotFoundError:
+                pass
+
+
+# ------------------------------------------------------------------ web page + API
+
+def status():
+    s = STORE.settings()
+    phones = []
+    for p in STORE.phones():
+        phones.append({k: p.get(k) for k in ("id", "kid", "name", "ios", "udid", "state", "progress", "last_scan",
+                                             "last", "retry_at", "paired_at")}
+                      | {"busy": JOBS.busy(p["id"])})
+    return {"version": VERSION, "settings": s, "phones": phones, "jobs": JOBS.view(),
+            "next_scan": next_scan_at(s) * 1000, "probe_found": probe_found(),
+            "ai_default_model": kg_ai.DEFAULT_MODEL}
+
+
+class Api(BaseHTTPRequestHandler):
+    server_version = "KidsGuard"
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("content-type", ctype)
+        self.send_header("cache-control", "no-store")
+        self.send_header("x-content-type-options", "nosniff")
+        self.send_header("x-frame-options", "DENY")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _host_ok(self):
+        # only our own page: blocks other websites (DNS rebinding) from reading or driving the app
+        host = (self.headers.get("host") or "").split(":")[0]
+        return host in ("127.0.0.1", "localhost")
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._send(403, {"ok": False, "error": "forbidden"})
+        u = urllib.parse.urlparse(self.path)
+        q = dict(urllib.parse.parse_qsl(u.query))
+        try:
+            if u.path in ("/", "/index.html"):
+                return self._send(200, (WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/api/status":
+                return self._send(200, status())
+            if u.path == "/api/events":
+                return self._send(200, {"events": STORE.events(int(q.get("limit", 200)), q.get("phone"), q.get("kind")),
+                                        "keepDays": STORE.settings()["keep_days"]})
+            if u.path == "/api/rules":
+                return self._send(200, {"categories": STORE.describe_rules(), "engine": STORE.settings()["engine"]})
+            m = re.fullmatch(r"/api/phones/(\w+)/password", u.path)
+            if m:
+                p = STORE.phone(m.group(1), reveal=True)
+                return self._send(200 if p else 404, {"ok": bool(p), "password": p and p["password"]})
+            return self._send(404, {"ok": False, "error": "not found"})
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": str(e)})
+
+    def do_POST(self):
+        # a custom header forces a CORS preflight, which we never allow: other sites can't post here
+        if not self._host_ok() or self.headers.get("x-kg") != "1":
+            return self._send(403, {"ok": False, "error": "forbidden"})
+        n = int(self.headers.get("content-length") or 0)
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}") if n else {}
+            return self._send(200, {"ok": True, **(self.route(self.path, body) or {})})
+        except (ValueError, KeyError, RuntimeError) as e:
+            return self._send(400, {"ok": False, "error": str(e)})
+        except Exception as e:
+            return self._send(500, {"ok": False, "error": f"{type(e).__name__}: {e}"})
+
+    def route(self, path, b):
+        if path == "/api/settings":
+            s = STORE.update_settings(b)
+            if "autostart" in b:
+                set_autostart(s["autostart"])
+            return {"settings": s}
+        if path == "/api/events/clear":
+            STORE.clear_events()
+            return {}
+        if path == "/api/rules/edit":
+            STORE.edit_rules(b)
+            return {}
+        if path == "/api/phones/add":
+            kid = str(b.get("kid") or "").strip()[:40]
+            if not kid:
+                raise ValueError("Type the kid's name")
+            pw = str(b.get("password") or "") or None
+            if not JOBS.add(f"Add {kid}", lambda: pair_phone(kid, pw), phone="new"):
+                raise RuntimeError("already running")
+            return {"started": True}
+        if path == "/api/phones/import-probe":
+            kid = str(b.get("kid") or "").strip()[:40]
+            if not kid or not b.get("password"):
+                raise ValueError("Type the kid's name and the backup password you chose in the probe")
+            return {"id": import_probe(kid, str(b["password"]))}
+        if path == "/api/scan-all":
+            for p in STORE.phones():
+                if not JOBS.busy(p["id"]):
+                    JOBS.add(f"Scan {p['id']}", lambda pid=p["id"]: scan_phone(pid), phone=p["id"])
+            return {"started": True}
+        m = re.fullmatch(r"/api/phones/(\w+)/(scan|rename|remove)", path)
+        if m:
+            pid, act = m.groups()
+            if not STORE.phone(pid):
+                raise KeyError("no such phone")
+            if act == "scan":
+                if not JOBS.add(f"Scan {pid}", lambda: scan_phone(pid), phone=pid):
+                    raise RuntimeError("already scanning")
+                return {"started": True}
+            if act == "rename":
+                STORE.update_phone(pid, kid=b.get("kid", ""))
+                return {}
+            if JOBS.busy(pid):
+                raise RuntimeError("wait for the scan to finish")
+            remove_phone(pid)
+            return {}
+        if path == "/api/ai/test":
+            s = STORE.settings(reveal=True)
+            kg_ai.test_key(s["ai_provider"], s["ai_key"], s["ai_model"])
+            return {"text": f"{s['ai_provider']} answered. The key works."}
+        if path == "/api/telegram/test":
+            if not telegram("✅ Kids Guard test: alerts will arrive here."):
+                raise RuntimeError("Telegram did not accept it. Check the bot token and chat.")
+            return {}
+        if path == "/api/telegram/find-chat":
+            s = STORE.settings(reveal=True)
+            if not s["telegram_token"]:
+                raise ValueError("Save the bot token first")
+            with urllib.request.urlopen(f"https://api.telegram.org/bot{s['telegram_token']}/getUpdates", timeout=15) as r:
+                ups = json.loads(r.read().decode()).get("result") or []
+            chats = [u["message"]["chat"] for u in ups if "message" in u]
+            if not chats:
+                raise RuntimeError("No message found. Send any message to your bot in Telegram, then press again.")
+            chat = chats[-1]
+            STORE.update_settings({"telegram_chat": str(chat["id"])})
+            return {"chat": chat.get("first_name") or chat.get("title") or chat["id"]}
+        if path == "/api/driver/remove":
+            JOBS.add("Remove USB driver", lambda: _driver("remove"))
+            return {"started": True}
+        if path == "/api/quit":
+            threading.Timer(0.5, lambda: os._exit(0)).start()
+            return {}
+        raise KeyError("not found")
+
+
+async def _driver(action):
+    P.run_driver(action, admin=True)
+
+
+def serve(port=PORT):
+    srv = ThreadingHTTPServer(("127.0.0.1", port), Api)
+    threading.Thread(target=srv.serve_forever, daemon=True, name="web").start()
+    return srv
+
+
+# ------------------------------------------------------------------ self test
+
+def selftest():
+    P.GUI = None  # print to selftest.txt
+    P.selftest()  # USB/mux/Bonjour/driver files, as in the probe
+    import sqlite3
+    global STORE
+    real = STORE
+    with tempfile.TemporaryDirectory() as tmp:
+        STORE = Store(Path(tmp) / "data", P.rules_path())
+        db = Path(tmp) / "ChatStorage.sqlite"
+        con = sqlite3.connect(db)
+        con.executescript("""
+          CREATE TABLE ZWACHATSESSION (Z_PK INTEGER PRIMARY KEY, ZCONTACTJID TEXT, ZPARTNERNAME TEXT, ZSESSIONTYPE INT);
+          CREATE TABLE ZWAMESSAGE (Z_PK INTEGER PRIMARY KEY, ZCHATSESSION INT, ZISFROMME INT, ZTEXT TEXT, ZMESSAGEDATE REAL);
+          INSERT INTO ZWACHATSESSION VALUES (1,'111@s.whatsapp.net','Dana',0),(2,'222@g.us','Class 7B',1);
+        """)
+        now = time.time() - kg_ios.APPLE_EPOCH
+        con.executemany("INSERT INTO ZWAMESSAGE VALUES (?,?,?,?,?)",
+                        [(1, 1, 0, 'hi', now), (2, 1, 1, 'hey', now), (3, 2, 0, 'everyone hates you', now)])
+        con.commit(); con.close()
+        pid = STORE.save_phone({"udid": "test", "kid": "Test", "password": "pw"})
+        summ = process(STORE.phone(pid), db)
+        assert summ["alerts"] == 1 and summ["messages"] == 3, summ
+        assert STORE.phone(pid, reveal=True)["password"] == "pw"
+        P.say(f"engine + store OK: {summ}")
+        srv = serve(0)
+        port = srv.server_address[1]
+        page = urllib.request.urlopen(f"http://127.0.0.1:{port}/").read()
+        st = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{port}/api/status").read())
+        assert b"Kids Guard" in page and st["version"] == VERSION and st["phones"][0]["kid"] == "Test"
+        srv.shutdown()
+        P.say("web page + API OK")
+    STORE = real
+    P.say("APP SELFTEST OK")
+
+
+# ------------------------------------------------------------------ main
+
+def main():
+    if "--mux" in sys.argv:
+        return P.mux_helper()
+    if "--selftest" in sys.argv:
+        return selftest()
+    P.open_log()
+    url = f"http://127.0.0.1:{PORT}/"
+    try:
+        serve()
+    except OSError:  # already running: just show it
+        webbrowser.open(url)
+        return
+    P.say(f"Kids Guard {VERSION} at {url}")
+    threading.Thread(target=scheduler, daemon=True, name="scheduler").start()
+    if "--background" not in sys.argv:
+        webbrowser.open(url)
+    while True:
+        time.sleep(3600)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except BaseException as e:
+        if isinstance(e, SystemExit):
+            raise
+        P.say(f"CRASH: {type(e).__name__}: {e}")
+        if P._logf:
+            P._logf.write(traceback.format_exc())
+        if "--selftest" in sys.argv:
+            traceback.print_exc()
+            sys.exit(1)

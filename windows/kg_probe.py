@@ -25,7 +25,7 @@ import traceback
 from collections import Counter
 from pathlib import Path
 
-APP = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "KidsGuardProbe"
+APP = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / os.environ.get("KG_APP_NAME", "KidsGuardProbe")
 APP.mkdir(parents=True, exist_ok=True)
 os.environ.setdefault("DATA_DIR", str(APP))
 HERE = Path(sys.executable if getattr(sys, "frozen", False) else __file__).resolve().parent
@@ -204,7 +204,8 @@ def kill_old_helpers():
     if os.name != "nt":
         return
     import subprocess
-    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*KidsGuardProbe*--mux*' } | "
+    exe = Path(sys.executable).stem if getattr(sys, "frozen", False) else "kg_"
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*" + exe + "*--mux*' } | "
           "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True,
                    stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)

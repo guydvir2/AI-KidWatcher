@@ -18,3 +18,18 @@ driver again. Wi-Fi scans find the phone by Bonjour and need no driver.
 While the driver is installed, photo import over USB from that iPhone doesn't work. Step 5 restores it.
 Everything else lives in `%LOCALAPPDATA%\KidsGuardProbe`; delete it to undo. On the phone,
 Settings > General > Transfer or Reset > Reset > Reset Location & Privacy removes the trust.
+
+## Kids Guard for Windows (all-in-one app, v0.4.0)
+
+`KidsGuard.exe` (download: releases/app-latest) runs quietly and opens its page at http://127.0.0.1:8765.
+
+- **Phones**: add a kid's iPhone (plug in, Start, tap Trust; the USB driver installs once with one admin prompt),
+  rename, remove, scan now. The app makes and keeps the backup password (Windows DPAPI), or uses the phone's existing one.
+  A phone already paired by the probe can be used without USB.
+- **Alerts**: flagged messages (groups + private, sent + received) and scan summaries, kept 30 days.
+- **Rules**: built-in categories from rules.yml plus the parent's own words and categories.
+- **Settings**: engine = word rules / rules + AI second look / AI reads every message (Gemini, Claude or OpenAI, own key);
+  nightly scan time (failed scans retry every 30 min, 4 times); start with Windows; optional Telegram copy.
+
+The page only answers on 127.0.0.1, and changes need a header other websites can't send.
+Code: `kg_app.py` (server, jobs, schedule, check), `kg_store.py`, `kg_ai.py`, `web/index.html`. Tests: `test_kg_app.py`.
