@@ -66,7 +66,8 @@ def _cols(cur, table):
 def read_messages(db_path, since_pk=0, since_ts=None):
     """Read text messages with Z_PK > since_pk (and, if given, date >= since_ts unix).
     Returns (messages, chats, max_pk). Robust to missing optional columns."""
-    con = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    # A normal open (on our temp copy) so SQLite replays the -wal file: the newest messages often live only there.
+    con = sqlite3.connect(str(db_path))
     cur = con.cursor()
     mc = _cols(cur, "ZWAMESSAGE")
     sc = _cols(cur, "ZWACHATSESSION")
@@ -146,6 +147,9 @@ def extract_whatsapp(backup_dir, dest):
             elif name == WA_FILES[0]:
                 raise RuntimeError("WhatsApp database not in backup. Is WhatsApp installed?")
         con.close()
+    for name in WA_FILES:
+        f = Path(dest) / name
+        log(f"extracted {name}: {f.stat().st_size if f.exists() else 'missing'}")
     return Path(dest) / WA_FILES[0]
 
 

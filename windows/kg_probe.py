@@ -40,6 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "ios"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import kg_ios  # noqa: E402  (shared WhatsApp reader)
 import kgmux  # noqa: E402
+import kg_rules  # noqa: E402
 
 lines = []
 # Windowed exe: there is no console, so stdout/stderr may be None.
@@ -346,19 +347,55 @@ async def step_driver_remove():
     run_driver("remove", admin=True)
 
 
+def rules_path():
+    for p in (RES / "rules.yml", Path(__file__).resolve().parent.parent / "rules.yml"):
+        if p.exists():
+            return p
+    raise RuntimeError("rules.yml not bundled")
+
+
 def summarize(db, hours=24 * 7):
     msgs, chats, _ = kg_ios.read_messages(db, 0, time.time() - hours * 3600)
+    all_msgs, _, _ = kg_ios.read_messages(db, 0)
     groups = {m["chatId"] for m in msgs if m["isGroup"]}
     privates = {m["chatId"] for m in msgs if not m["isGroup"]}
     c = Counter((m["isGroup"], m["fromMe"]) for m in msgs)
-    say("WhatsApp read OK (counts only, no text shown):")
-    say(f"  chats in database: {len(chats)}")
+    say("WhatsApp read OK:")
+    say(f"  chats in database: {len(chats)}, text messages in total: {len(all_msgs)}")
+    if all_msgs:
+        say(f"  newest message overall: {time.strftime('%Y-%m-%d %H:%M', time.localtime(max(m['ts'] for m in all_msgs)))}")
     say(f"  last 7 days: {len(msgs)} text messages in {len(groups)} groups and {len(privates)} private chats")
     say(f"    private: {c[(False, False)]} received, {c[(False, True)]} sent")
     say(f"    groups:  {c[(True, False)]} received, {c[(True, True)]} sent")
-    if msgs:
-        say(f"  newest message: {time.strftime('%Y-%m-%d %H:%M', time.localtime(max(m['ts'] for m in msgs)))}")
+    check_rules(msgs)
     return msgs
+
+
+def check_rules(msgs):
+    """The data part: the same rules as Kids Guard. Only flagged messages are shown."""
+    rules = kg_rules.load_rules(rules_path())
+    alerts = []
+    for m in msgs:
+        r = kg_rules.evaluate(rules, m["text"])
+        if r["alert"]:
+            alerts.append((m, r))
+    say("")
+    say(f"== Safety check (rules: {len(rules['cats'])} categories, last 7 days) ==")
+    if not alerts:
+        say("  No alerts. Nothing matched the rules.")
+    icon = {"high": "RED", "medium": "ORANGE", "low": "YELLOW"}
+    for m, r in alerts:
+        where = f"{m['chatName']} ({'group' if m['isGroup'] else 'private'})"
+        who = "Kid wrote" if m["fromMe"] else f"{m['sender'] or 'Someone'} wrote"
+        snip = m["text"] if len(m["text"]) <= 160 else m["text"][:160] + "…"
+        cats = ", ".join(f"{h['label']} (\"{h['kw']}\")" for h in r["hits"])
+        say(f"  [{icon.get(r['severity'], '?')}] {time.strftime('%d/%m %H:%M', time.localtime(m['ts']))}  {where}")
+        say(f"      {who}: {snip}")
+        say(f"      matched: {cats}")
+    sev = Counter(r["severity"] for _, r in alerts)
+    say(f"  Summary: {len(alerts)} alerts ({sev['high']} high, {sev['medium']} medium, {sev['low']} low) "
+        f"in {len(msgs)} messages.")
+    return alerts
 
 
 # ------------------------------------------------------------------ self test
@@ -375,10 +412,11 @@ def selftest():
         """)
         now = time.time() - kg_ios.APPLE_EPOCH
         con.executemany("INSERT INTO ZWAMESSAGE VALUES (?,?,?,?,?)",
-                        [(1, 1, 0, 'hi', now), (2, 1, 1, 'hey', now), (3, 2, 0, 'group msg', now)])
+                        [(1, 1, 0, 'hi', now), (2, 1, 1, 'hey', now), (3, 2, 0, 'everyone hates you', now)])
         con.commit(); con.close()
         msgs = summarize(db)
         assert len(msgs) == 3 and sum(m["fromMe"] for m in msgs) == 1 and sum(m["isGroup"] for m in msgs) == 1
+        assert len(check_rules(msgs)) == 1, "rules did not flag the bullying line"
     # the mux against a simulated iPhone, through pymobiledevice3
     from fake_device import FakeTransport
     from pymobiledevice3 import usbmux

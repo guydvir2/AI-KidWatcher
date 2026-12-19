@@ -1,7 +1,7 @@
 name: Windows probe exe
 on:
   push:
-    paths: ["windows/**", "ios/kg_ios.py", "ios/requirements.txt", ".github/workflows/windows-probe.yml"]
+    paths: ["windows/**", "ios/kg_ios.py", "ios/kg_rules.py", "rules.yml", "ios/requirements.txt", ".github/workflows/windows-probe.yml"]
   workflow_dispatch:
 permissions:
   contents: write
@@ -20,7 +20,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: gui-screenshot, path: gui.png, retention-days: 5 }
       - name: Unit tests (mux vs simulated iPhone)
-        run: python -m unittest discover -s windows -p "test_*.py" -v
+        run: |
+          python -m unittest discover -s windows -p "test_*.py" -v
+          python -m unittest discover -s ios -p "test_kg_rules.py" -v
       - name: Fetch libusb-win32 1.4.0.2 (signed filter driver), verify SHA-256
         shell: pwsh
         run: |
@@ -31,7 +33,7 @@ jobs:
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
           Move-Item "$env:RUNNER_TEMP\libusb-win32-bin-1.4.0.2" windows\libusb-win32
           (Get-AuthenticodeSignature windows\libusb-win32\bin\libusb0.cat).Status
-      - run: pyinstaller --onefile --windowed --name KidsGuardProbe --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --recursive-copy-metadata iphone_backup_decrypt --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
+      - run: pyinstaller --onefile --windowed --name KidsGuardProbe --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --recursive-copy-metadata iphone_backup_decrypt --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "rules.yml;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
       - name: Self test (offline), timed
         shell: pwsh
         run: |
