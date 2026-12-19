@@ -13,6 +13,12 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install -r ios/requirements.txt -r windows/requirements.txt pyinstaller==6.22.3
+      - name: GUI smoke test (window opens, a step runs, screenshot)
+        run: |
+          pip install pillow
+          python windows/kg_probe.py --guitest
+      - uses: actions/upload-artifact@v4
+        with: { name: gui-screenshot, path: gui.png, retention-days: 5 }
       - name: Unit tests (mux vs simulated iPhone)
         run: python -m unittest discover -s windows -p "test_*.py" -v
       - name: Fetch libusb-win32 1.4.0.2 (signed filter driver), verify SHA-256
@@ -25,13 +31,14 @@ jobs:
           Expand-Archive $zip -DestinationPath $env:RUNNER_TEMP
           Move-Item "$env:RUNNER_TEMP\libusb-win32-bin-1.4.0.2" windows\libusb-win32
           (Get-AuthenticodeSignature windows\libusb-win32\bin\libusb0.cat).Status
-      - run: pyinstaller --onefile --console --name KidsGuardProbe --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --recursive-copy-metadata iphone_backup_decrypt --exclude-module tkinter --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
+      - run: pyinstaller --onefile --windowed --name KidsGuardProbe --paths ios --paths windows --collect-submodules pymobiledevice3.services.mobilebackup2 --collect-data pymobiledevice3 --recursive-copy-metadata pymobiledevice3 --recursive-copy-metadata iphone_backup_decrypt --exclude-module IPython --exclude-module matplotlib --hidden-import usb.backend.libusb0 --hidden-import fake_device --add-data "windows/driver.ps1;." --add-data "windows/libusb-win32;libusb-win32" windows/kg_probe.py
       - name: Self test (offline), timed
         shell: pwsh
         run: |
-          $t = Measure-Command { dist\KidsGuardProbe.exe --selftest | Out-Host }
+          $t = Measure-Command { Start-Process dist\KidsGuardProbe.exe -ArgumentList '--selftest' -Wait -NoNewWindow }
+          Get-Content dist\selftest.txt
+          if (-not (Select-String -Path dist\selftest.txt -Pattern 'SELFTEST OK' -Quiet)) { throw 'selftest failed' }
           "exe size: {0:N1} MB, selftest incl. start: {1:N1} s" -f ((Get-Item dist\KidsGuardProbe.exe).Length/1MB), $t.TotalSeconds
-          if ($LASTEXITCODE -ne 0) { exit 1 }
       - uses: actions/upload-artifact@v4
         with:
           name: KidsGuardProbe

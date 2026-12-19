@@ -13,7 +13,6 @@ writes probe-report.txt next to the exe for you to send back. The backup is dele
   KidsGuardProbe.exe --selftest   offline self test (used by the build)
 """
 import asyncio
-import getpass
 import json
 import os
 import platform
@@ -34,7 +33,6 @@ REPORT = HERE / "probe-report.txt"
 STATE = APP / "probe-state.json"
 PAIR_DIR = APP / "pair"
 
-print("Kids Guard probe starting…", flush=True)
 RES = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 TOOLS = APP / "tools"
 MUX_PORT = 27116
@@ -44,42 +42,12 @@ import kg_ios  # noqa: E402  (shared WhatsApp reader)
 import kgmux  # noqa: E402
 
 lines = []
-class SafeConsole:
-    """stdout/stderr that reopen the console if something (a child process or a DLL) breaks the handle."""
-
-    def __init__(self, stream, name):
-        self.s, self.name = stream, name
-        try:
-            self.s.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
-
-    def _reopen(self):
-        self.s = open("CONOUT$", "w", encoding="utf-8", errors="replace", buffering=1)
-
-    def write(self, text):
-        try:
-            return self.s.write(text)
-        except (OSError, ValueError) as e:
-            if os.name != "nt":
-                raise
-            if _logf:
-                _logf.write(f"  [console] {self.name} broke ({e}); reopened\n")
-            self._reopen()
-            return self.s.write(text)
-
-    def flush(self):
-        try:
-            self.s.flush()
-        except (OSError, ValueError):
-            pass
-
-    def __getattr__(self, a):
-        return getattr(self.s, a)
-
-
-sys.stdout = SafeConsole(sys.stdout, "stdout")
-sys.stderr = SafeConsole(sys.stderr, "stderr")
+# Windowed exe: there is no console, so stdout/stderr may be None.
+if sys.stdout is None or "--selftest" in sys.argv and getattr(sys, "frozen", False):
+    sys.stdout = open(HERE / "selftest.txt", "w", encoding="utf-8") if "--selftest" in sys.argv else open(os.devnull, "w")
+if sys.stderr is None:
+    sys.stderr = sys.stdout
+GUI = None  # set when the window runs: say() and ask_password() go through it
 _logf = None
 
 
@@ -106,10 +74,13 @@ def open_log():
 
 
 def say(msg=""):
-    try:
-        print(msg, flush=True)
-    except Exception:
-        pass
+    if GUI:
+        GUI.post(msg)
+    else:
+        try:
+            print(msg, flush=True)
+        except Exception:
+            pass
     lines.append(msg)
     if _logf:
         _logf.write(f"{time.strftime('%H:%M:%S')} {msg}\n")
@@ -242,28 +213,14 @@ def mux_helper():
         status.write_text(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
 
 
-def console_probe(where):
-    """Log whether the raw console handle still works (to find what breaks it)."""
-    try:
-        sys.stdout.s.write(" \n")  # a real write: empty ones don't reach the OS
-        sys.stdout.s.flush()
-        ok = "ok"
-    except Exception as e:
-        ok = f"BROKEN: {e}"
-    if _logf:
-        _logf.write(f"  [console] {where}: {ok}\n")
-
-
 async def step_check():
     say("== 1. Check ==")
     run_driver("status", admin=False)
-    console_probe("after PowerShell")
     try:
         with UsbMux():
             say("USB path: OK")
     except Exception as e:
         say(f"USB path not ready yet: {e}")
-    console_probe("after USB")
 
 
 async def step_driver_install():
@@ -292,7 +249,7 @@ async def step_pair():
                 if already:
                     say("Backup encryption was already ON. Use that existing backup password when scanning.")
                 else:
-                    pw = getpass.getpass("Choose a backup password (keep it, you'll need it later): ")
+                    pw = ask_password("Choose a backup password (keep it, you'll need it later):")
                     if not pw:
                         raise RuntimeError("Empty password")
                     say("Turning on backup encryption. Confirm with the passcode on the phone if asked.")
@@ -324,7 +281,7 @@ async def step_scan():
     if lockdown is None:
         raise RuntimeError("iPhone not found on Wi-Fi. Keep it unlocked, on the same Wi-Fi as this PC, and try again.")
     say(f"Found the iPhone on Wi-Fi at {getattr(lockdown, 'hostname', '?')} (no IP was set).")
-    pw = os.environ.get("IOS_BACKUP_PASSWORD") or getpass.getpass("Backup password: ")
+    pw = os.environ.get("IOS_BACKUP_PASSWORD") or ask_password("Backup password of this iPhone:")
     kg_ios.PASSWORD = pw
     work = Path(tempfile.mkdtemp(prefix="bk-", dir=str(APP)))
     t0 = time.time()
@@ -336,7 +293,7 @@ async def step_scan():
                 def progress(p):
                     if p - last[0] >= 10:
                         last[0] = p
-                        print(f"  backup {p:.0f}%", flush=True)
+                        say(f"  backup {p:.0f}%")
                 keep = Mobilebackup2Service.selection_filter_callback(BackupSelection.WHATSAPP.rules())
                 await bk.backup(full=True, backup_directory=work, filter_callback=keep, progress_callback=progress)
         say(f"Backup done in {int(time.time() - t0)} s.")
@@ -438,54 +395,130 @@ def selftest():
 
 # ------------------------------------------------------------------ menu
 
-MENU = """
-Kids Guard probe (no Apple software)
-  1  Check               (how Windows sees the iPhone)
-  2  Install USB driver  (admin prompt, phone plugged in and unlocked)
-  3  Pair                (USB, once: Trust + Wi-Fi sync + backup encryption)
-  4  Scan over Wi-Fi     (unplug the phone first)
-  5  Remove USB driver   (admin prompt, undoes step 2)
-  6  Save report and exit
-"""
+def ask_password(prompt):
+    if GUI:
+        return GUI.ask_password(prompt)
+    import getpass
+    return getpass.getpass(prompt + " ")
 
 
-def ask(prompt):
-    """input() that survives a console whose stdin pipe was broken by a child process."""
-    try:
-        return input(prompt)
-    except OSError:
-        if os.name == "nt":
-            sys.stdin = open("CONIN$", "r", encoding="utf-8", errors="replace")
-            return input(prompt)
-        raise
+STEPS = [
+    ("1  Check", "How Windows sees the iPhone", "step_check"),
+    ("2  Install USB driver", "Admin prompt. Phone plugged in and unlocked", "step_driver_install"),
+    ("3  Pair (USB)", "Tap Trust on the phone", "step_pair"),
+    ("4  Scan over Wi-Fi", "Unplug the phone first", "step_scan"),
+    ("5  Remove USB driver", "Undoes step 2", "step_driver_remove"),
+]
+
+
+class Window:
+    def __init__(self):
+        import queue
+        import threading
+        import tkinter as tk
+        from tkinter import scrolledtext
+        self.tk, self.q, self.threading = tk, queue.Queue(), threading
+        self.root = root = tk.Tk()
+        root.title("Kids Guard probe")
+        root.geometry("900x560")
+        left = tk.Frame(root, padx=10, pady=10)
+        left.pack(side="left", fill="y")
+        tk.Label(left, text="Kids Guard probe", font=("Segoe UI", 14, "bold")).pack(anchor="w")
+        tk.Label(left, text="No Apple software needed", fg="#666").pack(anchor="w", pady=(0, 10))
+        self.buttons = []
+        for title, hint, fn in STEPS:
+            b = tk.Button(left, text=title, width=24, anchor="w", command=lambda f=fn, t=title: self.run(f, t))
+            b.pack(anchor="w", pady=(6, 0))
+            tk.Label(left, text=hint, fg="#666", font=("Segoe UI", 8)).pack(anchor="w")
+            self.buttons.append(b)
+        tk.Button(left, text="Open report file", width=24, anchor="w",
+                  command=lambda: os.startfile(str(REPORT)) if os.name == "nt" else None).pack(anchor="w", pady=(18, 0))
+        self.status = tk.Label(left, text="Ready", fg="#0a0")
+        self.status.pack(anchor="w", pady=(12, 0))
+        self.log = scrolledtext.ScrolledText(root, font=("Consolas", 9), wrap="word")
+        self.log.pack(side="right", fill="both", expand=True)
+        root.after(100, self.drain)
+
+    def post(self, msg):
+        self.q.put(("log", msg))
+
+    def drain(self):
+        while not self.q.empty():
+            kind, val = self.q.get()
+            if kind == "log":
+                self.log.insert("end", val + "\n")
+                self.log.see("end")
+            elif kind == "pw":
+                prompt, box = val
+                from tkinter import simpledialog
+                box["value"] = simpledialog.askstring("Kids Guard probe", prompt, show="*", parent=self.root)
+                box["event"].set()
+            elif kind == "done":
+                for b in self.buttons:
+                    b.config(state="normal")
+                self.status.config(text=val, fg="#0a0" if val.startswith("Done") else "#c00")
+        self.root.after(100, self.drain)
+
+    def ask_password(self, prompt):
+        box = {"event": self.threading.Event(), "value": None}
+        self.q.put(("pw", (prompt, box)))
+        box["event"].wait()
+        if not box["value"]:
+            raise RuntimeError("No password entered")
+        return box["value"]
+
+    def run(self, fn, title):
+        for b in self.buttons:
+            b.config(state="disabled")
+        self.status.config(text=f"Running: {title}…", fg="#06c")
+
+        def work():
+            t0 = time.time()
+            result = "Done"
+            try:
+                asyncio.run(globals()[fn]())
+            except BaseException as e:
+                say(f"FAILED: {type(e).__name__}: {e}")
+                if _logf:
+                    _logf.write(traceback.format_exc())
+                result = "Failed (see log)"
+            say(f"(step took {time.time() - t0:.0f} s)")
+            save_report()
+            self.q.put(("done", f"{result}: {title}"))
+        self.threading.Thread(target=work, daemon=True).start()
 
 
 def main():
+    global GUI
     if "--selftest" in sys.argv:
         selftest()
         return
     if "--mux" in sys.argv:
         mux_helper()
         return
+    if "--guitest" in sys.argv:  # CI: open the window, run a step, screenshot, close
+        GUI = Window()
+        say("GUI test: Plug in the iPhone, unlock it, and start with 1.")
+        GUI.run("step_check", STEPS[0][0])
+
+        def shot():
+            try:
+                from PIL import ImageGrab
+                GUI.root.update()
+                x, y = GUI.root.winfo_rootx(), GUI.root.winfo_rooty()
+                ImageGrab.grab((x, y, x + GUI.root.winfo_width(), y + GUI.root.winfo_height())).save("gui.png")
+            except Exception as e:
+                print("screenshot failed", e)
+            GUI.root.destroy()
+        GUI.root.after(12000, shot)
+        GUI.root.mainloop()
+        print("GUITEST OK")
+        return
     open_log()
-    steps = {"1": step_check, "2": step_driver_install, "3": step_pair, "4": step_scan, "5": step_driver_remove}
-    while True:
-        print(MENU)
-        choice = ask("Choose 1-6: ").strip()
-        if choice == "6" or choice == "":
-            save_report()
-            return
-        if choice not in steps:
-            continue
-        t0 = time.time()
-        try:
-            asyncio.run(steps[choice]())
-        except BaseException as e:  # keep the menu alive whatever happens
-            say(f"FAILED: {type(e).__name__}: {e}")
-            if _logf:
-                _logf.write(traceback.format_exc())
-        say(f"(step took {time.time() - t0:.0f} s)")
-        save_report()
+    GUI = Window()
+    say(f"Log file: {REPORT}")
+    say("Plug in the iPhone, unlock it, and start with 1.")
+    GUI.root.mainloop()
 
 
 if __name__ == "__main__":
@@ -498,8 +531,4 @@ if __name__ == "__main__":
         if "--selftest" in sys.argv:
             traceback.print_exc()
             sys.exit(1)
-    if "--selftest" not in sys.argv and "--mux" not in sys.argv:
-        try:
-            ask("Press Enter to close.")
-        except BaseException:
-            pass
+

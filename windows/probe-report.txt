@@ -1,0 +1,12 @@
+
+===== Kids Guard probe 2026-12-19 10:36:43  Windows #1 SMP PREEMPT_DYNAMIC @0  Python 3.13.18 =====
+10:36:43 CRASH: ModuleNotFoundError: No module named 'tkinter'
+Traceback (most recent call last):
+  File "/home/user/ai-kidwatcher/windows/kg_probe.py", line 508, in <module>
+    main()
+    ~~~~^^
+  File "/home/user/ai-kidwatcher/windows/kg_probe.py", line 500, in main
+    GUI = Window()
+  File "/home/user/ai-kidwatcher/windows/kg_probe.py", line 418, in __init__
+    import tkinter as tk
+ModuleNotFoundError: No module named 'tkinter'
