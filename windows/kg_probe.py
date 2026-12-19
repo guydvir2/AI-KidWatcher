@@ -156,6 +156,7 @@ class UsbMux:
         import subprocess
         status = APP / "mux-status.json"
         status.unlink(missing_ok=True)
+        kill_old_helpers()
         cmd = [sys.executable, "--mux"] if getattr(sys, "frozen", False) else [sys.executable, __file__, "--mux"]
         self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
@@ -184,11 +185,28 @@ class UsbMux:
         return self
 
     def __exit__(self, *a):
+        # the onefile exe is a launcher + a child: kill the whole tree so the port is free next time
         try:
-            self.proc.terminate()
+            if os.name == "nt":
+                import subprocess
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True,
+                               stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            else:
+                self.proc.terminate()
             self.proc.wait(5)
         except Exception:
             pass
+
+
+def kill_old_helpers():
+    """A helper left over from an earlier run would hold the port."""
+    if os.name != "nt":
+        return
+    import subprocess
+    ps = ("Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*KidsGuardProbe*--mux*' } | "
+          "ForEach-Object { Stop-Process -Id $_.ProcessId -Force }")
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True,
+                   stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
 
 
 def mux_helper():
@@ -252,9 +270,20 @@ async def step_pair():
                     pw = ask_password("Choose a backup password (keep it, you'll need it later):")
                     if not pw:
                         raise RuntimeError("Empty password")
-                    say("Turning on backup encryption. Confirm with the passcode on the phone if asked.")
-                    with tempfile.TemporaryDirectory() as tmp:
-                        await bk.change_password(backup_directory=tmp, new=pw)
+                    say("Turning on backup encryption. Keep the iPhone UNLOCKED; it may ask for its passcode.")
+                    for attempt in range(24):  # up to ~2 minutes
+                        try:
+                            with tempfile.TemporaryDirectory() as tmp:
+                                await bk.change_password(backup_directory=tmp, new=pw)
+                            break
+                        except Exception as e:
+                            if "208" not in str(e) and "locked" not in str(e).lower():
+                                raise
+                            if attempt == 0:
+                                say("The iPhone is locked: unlock it and keep the screen on. Waiting…")
+                            await asyncio.sleep(5)
+                    else:
+                        raise RuntimeError("The iPhone stayed locked. Unlock it and press 3 again.")
                     say("Backup encryption: ON")
     st = state()
     st.update(info, paired_at=int(time.time()))
@@ -295,7 +324,13 @@ async def step_scan():
                         last[0] = p
                         say(f"  backup {p:.0f}%")
                 keep = Mobilebackup2Service.selection_filter_callback(BackupSelection.WHATSAPP.rules())
-                await bk.backup(full=True, backup_directory=work, filter_callback=keep, progress_callback=progress)
+                try:
+                    await bk.backup(full=True, backup_directory=work, filter_callback=keep, progress_callback=progress)
+                except Exception as e:
+                    if "208" in str(e) or "locked" in str(e).lower():
+                        raise RuntimeError("The iPhone refused the backup because it is locked. "
+                                           "Unlock it once and press 4 again (we'll learn if night scans need this).")
+                    raise
         say(f"Backup done in {int(time.time() - t0)} s.")
         with tempfile.TemporaryDirectory(dir=str(APP)) as tmp:
             db = kg_ios.extract_whatsapp(work / st["udid"], tmp)
