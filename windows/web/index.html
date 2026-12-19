@@ -200,7 +200,7 @@
         <div class="row"><button onclick="checkUpdate()" data-i="upd_check"></button><span class="dim" id="updinfo"></span></div>
         <div class="row">
           <button onclick="post('/api/driver/remove', t('driver_q'))" data-i="driver_rm"></button>
-          <button class="danger" onclick="post('/api/quit', t('quit_q'))" data-i="quit"></button>
+          <button class="danger" onclick="quitApp()" data-i="quit"></button>
         </div>
       </div>
     </div>
@@ -331,7 +331,7 @@ const EXTRA = {
   code: { skipped_locked:'Check-in skipped: nobody typed the passcode.', skipped_not_found:'Check-in skipped: the iPhone was not home.' },
   night_h:'Daily check-in', night_p:'At this time the app beeps you (PC + Telegram): unlock the kid\'s iPhone and type its passcode. iOS asks for it before every backup. Then the scan runs over Wi-Fi.',
   scan_q:'Scan now? The iPhone will ask for its passcode.', none_yet:'No alerts. 🎉',
-  ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet',
+  ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet', stopped:'Kids Guard is stopped', stopped_p:'You can close this tab. Open KidsGuard.exe to start it again.',
  },
  he: { tabs: { overview:'סקירה' }, recent:'התראות אחרונות', see_all:'הכול',
   kpi_alerts:'התראות · 7 ימים', kpi_high:'התראות אדומות · 7 ימים', kpi_msgs:'הודעות נבדקו · 7 ימים', kpi_next:'הבדיקה הבאה',
@@ -346,7 +346,7 @@ const EXTRA = {
   code: { skipped_locked:'הבדיקה דולגה: לא הוקלד קוד.', skipped_not_found:'הבדיקה דולגה: האייפון לא היה בבית.' },
   night_h:'בדיקה יומית', night_p:'בשעה הזו האפליקציה מצפצפת לכם (במחשב ובטלגרם): פתחו את האייפון של הילד/ה והקלידו את הקוד. iOS מבקש אותו לפני כל גיבוי. אחר כך הסריקה רצה ב-Wi-Fi.',
   scan_q:'לסרוק עכשיו? האייפון יבקש את הקוד.', none_yet:'אין התראות. 🎉',
-  ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים',
+  ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים', stopped:'Kids Guard נעצר', stopped_p:'אפשר לסגור את הלשונית. פתחו את KidsGuard.exe כדי להפעיל שוב.',
  },
 };
 function merge(a, b) { for (const [k, x] of Object.entries(b)) a[k] = (x && typeof x === 'object' && !Array.isArray(x)) ? merge(a[k] || {}, x) : x; return a; }
@@ -593,6 +593,11 @@ async function refresh() {
   render();
   document.querySelectorAll('details[data-key]').forEach(d => { if (open.has(d.dataset.key)) d.open = true; });
   if (curTab === 'settings' && !document.activeElement.matches('input,select')) fillSettings();
+}
+async function quitApp() {
+  if (!confirm(t('quit_q'))) return;
+  await fetch('/api/quit', { method:'POST', headers:{'content-type':'application/json','x-kg':'1'}, body:'{}' }).catch(() => {});
+  document.body.innerHTML = `<div style="margin:auto;text-align:center;padding:40px"><div style="font-size:40px">🛡️</div><h2>${esc(t('stopped'))}</h2><p class="mut">${esc(t('stopped_p'))}</p></div>`;
 }
 async function loadStats() { ST = await (await fetch('/api/stats?days=14')).json(); if (S) render(); }
 applyLang(); tab('overview'); refresh().then(loadStats); setInterval(refresh, 2000); setInterval(() => { loadEvents(); loadStats(); }, 15000);

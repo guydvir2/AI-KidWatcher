@@ -62,7 +62,7 @@ _https_setup()
 
 VERSION = "0.7.0"
 CHANGES = [
-    ("0.7.0", "Tray icon next to the clock: open, scan all now, quit. A red dot shows open alerts."),
+    ("0.7.0", "Tray icon next to the clock: open, scan all now, quit. A red dot shows open alerts. Stop the app now really stops it."),
     ("0.6.1", "Fix: update check, Telegram and AI failed with 'certificate verify failed' on some PCs."),
     ("0.6.0", "New dashboard (overview numbers, charts per kid, alert table). Daily check-in: the app beeps you "
               "(PC + Telegram) to type the iPhone passcode, waits up to 30 min, reminds once, logs skipped."),
@@ -861,7 +861,7 @@ class Api(BaseHTTPRequestHandler):
             JOBS.add("Remove USB driver", lambda: _driver("remove"))
             return {"started": True}
         if path == "/api/quit":
-            threading.Timer(0.5, lambda: os._exit(0)).start()
+            threading.Timer(0.5, quit_app).start()
             return {}
         raise KeyError("not found")
 
@@ -921,6 +921,20 @@ def selftest():
     P.say("APP SELFTEST OK")
 
 
+def quit_app():
+    """Stop everything: our USB helper, the onefile launcher (parent) and this process."""
+    import subprocess
+    P.say("Kids Guard stopped by the user.")
+    try:
+        if os.name == "nt":
+            P.kill_old_helpers()
+            if getattr(sys, "frozen", False):  # the onefile exe = a small launcher + this child
+                subprocess.run(["taskkill", "/F", "/PID", str(os.getppid())], capture_output=True,
+                               stdin=subprocess.DEVNULL, creationflags=P.NO_WINDOW)
+    finally:
+        os._exit(0)
+
+
 # ------------------------------------------------------------------ tray icon
 
 def tray_image(alerts=0, size=64):
@@ -959,8 +973,7 @@ def run_tray(url):
 
     def quit_(icon, item=None):
         icon.visible = False
-        icon.stop()
-        os._exit(0)
+        quit_app()
     icon = pystray.Icon("KidsGuard", tray_image(), "Kids Guard", menu=pystray.Menu(
         pystray.MenuItem(txt[0], lambda icon, item: webbrowser.open(url), default=True),
         pystray.MenuItem(txt[1], scan_all),
