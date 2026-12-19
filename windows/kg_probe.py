@@ -178,21 +178,68 @@ def libusb_dll():
 
 
 class UsbMux:
-    """Our own usbmuxd for the duration of a step."""
+    """Our own usbmuxd for the duration of a step, in a separate hidden helper process.
+    All USB/driver-DLL work happens there, so nothing it does can take this window down."""
 
     def __enter__(self):
-        t = kgmux.UsbTransport(dll_path=libusb_dll())
-        say(f"iPhone on USB via filter driver: {t.serial[:8]}… ({t.config_info})")
-        self.dev = kgmux.MuxDevice(t)
-        self.dev.start()
-        say(f"multiplexor handshake OK (protocol v{self.dev.version})")
-        self.srv = kgmux.MuxServer(self.dev, PAIR_DIR, port=MUX_PORT).start()
+        import subprocess
+        status = APP / "mux-status.json"
+        status.unlink(missing_ok=True)
+        cmd = [sys.executable, "--mux"] if getattr(sys, "frozen", False) else [sys.executable, __file__, "--mux"]
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        t0 = time.time()
+        st = None
+        while time.time() - t0 < 20:
+            if status.exists():
+                try:
+                    st = json.loads(status.read_text())
+                    break
+                except Exception:
+                    pass
+            if self.proc.poll() is not None:
+                break
+            time.sleep(0.3)
+        log_tail = (APP / "mux.log").read_text(encoding="utf-8", errors="replace").splitlines()[-25:] \
+            if (APP / "mux.log").exists() else []
+        if _logf:
+            _logf.write("".join(f"  [mux] {x}\n" for x in log_tail))
+        if not st or not st.get("ok"):
+            self.__exit__()
+            raise RuntimeError((st or {}).get("error") or f"USB helper stopped (exit {self.proc.poll()})")
+        say(f"iPhone on USB via filter driver: {st['serial'][:8]}... ({st['config']}), mux v{st['version']}")
+        self.serial = st["serial"]
         self.addr = f"127.0.0.1:{MUX_PORT}"
         return self
 
     def __exit__(self, *a):
-        self.srv.close()
-        self.dev.stop()
+        try:
+            self.proc.terminate()
+            self.proc.wait(5)
+        except Exception:
+            pass
+
+
+def mux_helper():
+    """--mux: run the USB multiplexor until killed. Reports readiness in mux-status.json."""
+    import logging
+    status = APP / "mux-status.json"
+    logging.basicConfig(filename=str(APP / "mux.log"), filemode="w", level=logging.DEBUG,
+                        format="%(asctime)s %(name)s %(message)s")
+    import faulthandler
+    fh = open(APP / "mux-crash.log", "w")
+    faulthandler.enable(file=fh, all_threads=True)
+    try:
+        t = kgmux.UsbTransport(dll_path=libusb_dll())
+        dev = kgmux.MuxDevice(t)
+        dev.start()
+        kgmux.MuxServer(dev, PAIR_DIR, port=MUX_PORT).start()
+        status.write_text(json.dumps({"ok": True, "serial": dev.serial, "config": t.config_info, "version": dev.version}))
+        while dev.alive:
+            time.sleep(1)
+    except Exception as e:
+        logging.exception("helper failed")
+        status.write_text(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"}))
 
 
 def console_probe(where):
@@ -232,7 +279,7 @@ async def step_pair():
     PAIR_DIR.mkdir(parents=True, exist_ok=True)
     with UsbMux() as mux:
         say("Tap 'Trust' on the iPhone and enter its passcode (you have 2 minutes).")
-        lockdown = await create_using_usbmux(serial=mux.dev.serial, autopair=True, pair_timeout=120,
+        lockdown = await create_using_usbmux(serial=mux.serial, autopair=True, pair_timeout=120,
                                              pairing_records_cache_folder=PAIR_DIR, usbmux_address=mux.addr)
         async with lockdown:
             await lockdown.set_enable_wifi_connections(True)
@@ -377,6 +424,11 @@ def selftest():
         except Exception as e:
             return type(e).__name__
     say(f"Wi-Fi lookup runs: {asyncio.run(bonjour())}")
+    try:
+        with UsbMux():
+            pass
+    except RuntimeError as e:
+        say(f"USB helper process reports cleanly: {e}")
     if os.name == "nt":
         run_driver("status", admin=False)  # read-only PowerShell check
         be = usb.backend.libusb0.get_backend(find_library=lambda _: str(libusb_dll()))
@@ -412,6 +464,9 @@ def main():
     if "--selftest" in sys.argv:
         selftest()
         return
+    if "--mux" in sys.argv:
+        mux_helper()
+        return
     open_log()
     steps = {"1": step_check, "2": step_driver_install, "3": step_pair, "4": step_scan, "5": step_driver_remove}
     while True:
@@ -443,7 +498,7 @@ if __name__ == "__main__":
         if "--selftest" in sys.argv:
             traceback.print_exc()
             sys.exit(1)
-    if "--selftest" not in sys.argv:
+    if "--selftest" not in sys.argv and "--mux" not in sys.argv:
         try:
             ask("Press Enter to close.")
         except BaseException:
