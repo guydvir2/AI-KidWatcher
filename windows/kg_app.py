@@ -60,8 +60,9 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.9.0"
+VERSION = "0.9.1"
 CHANGES = [
+    ("0.9.1", "Fix: no more 'Failed to remove temporary directory' warning after an update. Old temp folders are cleaned."),
     ("0.9.0", "Simpler look: alerts are clear cards (who, where, why). Each alert shows how it was found: "
               "🔤 word rule or 🤖 AI. Settings has a Simple / Advanced switch; Simple is for parents."),
     ("0.8.0", "Settings: 'What counts as bad' list, 17 topics, each Off / Notice / Alert / Urgent, used by the word rules "
@@ -651,7 +652,9 @@ async def install_update():
     os.replace(exe, old)  # Windows lets a running exe be renamed, not overwritten
     shutil.move(str(new), str(exe))
     P.say("Restarting…")
-    subprocess.Popen([str(exe), "--after-update"], creationflags=0x00000008 | 0x00000200, close_fds=True)
+    P.kill_old_helpers()  # the USB helper runs from our temp folder; it must be gone before we exit
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")  # new copy = its own temp folder, not ours
+    subprocess.Popen([str(exe), "--after-update"], creationflags=0x00000008 | 0x00000200, close_fds=True, env=env)
     threading.Timer(1.0, lambda: os._exit(0)).start()
 
 
@@ -1019,6 +1022,22 @@ def run_tray(url):
 
 # ------------------------------------------------------------------ main
 
+def clean_old_temp():
+    """Remove temp folders that earlier Kids Guard runs left behind (only ours, only ones not in use)."""
+    if not getattr(sys, "frozen", False):
+        return
+    import tempfile
+    me = Path(getattr(sys, "_MEIPASS", "")).resolve()
+    for d in Path(tempfile.gettempdir()).glob("_MEI*"):
+        try:
+            if d.resolve() != me and (d / "driver.ps1").exists() and (d / "web" / "index.html").exists():
+                gone = d.with_name(d.name + "-del")
+                d.rename(gone)  # Windows refuses this while a running copy uses the folder
+                shutil.rmtree(gone, ignore_errors=True)
+        except OSError:
+            pass
+
+
 def main():
     if "--mux" in sys.argv:
         return P.mux_helper()
@@ -1040,6 +1059,7 @@ def main():
                 return
             time.sleep(0.5)
     P.say(f"Kids Guard {VERSION} at {url}")
+    threading.Thread(target=clean_old_temp, daemon=True, name="clean").start()
     threading.Thread(target=scheduler, daemon=True, name="scheduler").start()
     threading.Thread(target=update_checker, daemon=True, name="update").start()
     if "--background" not in sys.argv and "--after-update" not in sys.argv:
