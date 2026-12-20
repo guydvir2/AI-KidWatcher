@@ -60,8 +60,10 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.9.1"
+VERSION = "0.9.2"
 CHANGES = [
+    ("0.9.2", "Adding a phone: if the iPhone reconnects its USB right after Trust, the app connects again "
+              "(up to 3 tries) instead of failing. The USB log is kept and shown when adding fails."),
     ("0.9.1", "Fix: no more 'Failed to remove temporary directory' warning after an update. Old temp folders are cleaned."),
     ("0.9.0", "Simpler look: alerts are clear cards (who, where, why). Each alert shows how it was found: "
               "🔤 word rule or 🤖 AI. Settings has a Simple / Advanced switch; Simple is for parents."),
@@ -313,6 +315,30 @@ def _usb():
     return P.UsbMux().__enter__()
 
 
+def _usb_dropped(e):
+    txt = f"{type(e).__name__} {e}".lower()
+    return any(k in txt for k in ("closed the connection", "connectionterminated", "connection reset",
+                                  "connectionabort", "broken pipe", "no device", "notpaired", "muxexception"))
+
+
+async def _usb_again(tries=6):
+    """The iPhone is coming back on USB: wait for it (the driver is already there)."""
+    for i in range(tries):
+        await asyncio.sleep(5)
+        try:
+            return P.UsbMux().__enter__()
+        except Exception as e:
+            if i == tries - 1:
+                raise RuntimeError(f"The iPhone did not come back on USB: {e}") from e
+
+
+def _mux_log_tail(n=25):
+    try:
+        return "\n".join((P.APP / "mux.log").read_text(errors="replace").splitlines()[-n:])
+    except OSError:
+        return "(no USB log)"
+
+
 async def pair_phone(kid, password=None):
     from pymobiledevice3.lockdown import create_using_usbmux
     from pymobiledevice3.services.mobilebackup2 import Mobilebackup2Service
@@ -321,8 +347,20 @@ async def pair_phone(kid, password=None):
     mux = _usb()
     try:
         P.say("Tap 'Trust' on the iPhone and enter its passcode (2 minutes).")
-        lockdown = await create_using_usbmux(serial=mux.serial, autopair=True, pair_timeout=120,
-                                             pairing_records_cache_folder=P.PAIR_DIR, usbmux_address=mux.addr)
+        for attempt in range(3):
+            try:
+                lockdown = await create_using_usbmux(serial=mux.serial, autopair=True, pair_timeout=120,
+                                                     pairing_records_cache_folder=P.PAIR_DIR, usbmux_address=mux.addr)
+                break
+            except Exception as e:
+                # Some iPhones reconnect their USB right after Trust; the link drops, so open it again.
+                if attempt == 2 or not _usb_dropped(e):
+                    P.say("USB log (end):\n" + _mux_log_tail())
+                    raise
+                P.say(f"The iPhone reconnected its USB ({type(e).__name__}). Trying again in 5 s: "
+                      "unlock it and tap Trust again if it asks.")
+                mux.__exit__()
+                mux = await _usb_again()
         async with lockdown:
             await lockdown.set_enable_wifi_connections(True)
             info = {"udid": lockdown.udid, "name": lockdown.all_values.get("DeviceName"),

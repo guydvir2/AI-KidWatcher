@@ -340,5 +340,13 @@ class TestApi(Base):
         self.assertTrue((kg_app.P.PAIR_DIR / "u9.plist").exists())
 
 
+class TestPairRetry(unittest.TestCase):
+    def test_usb_dropped(self):
+        from pymobiledevice3.exceptions import MuxException
+        self.assertTrue(kg_app._usb_dropped(MuxException("usbmuxd closed the connection.")))
+        self.assertFalse(kg_app._usb_dropped(RuntimeError("This iPhone already has a backup password")))
+
+
 if __name__ == "__main__":
     unittest.main()
+

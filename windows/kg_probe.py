@@ -216,7 +216,10 @@ def mux_helper():
     """--mux: run the USB multiplexor until killed. Reports readiness in mux-status.json."""
     import logging
     status = APP / "mux-status.json"
-    logging.basicConfig(filename=str(APP / "mux.log"), filemode="w", level=logging.DEBUG,
+    log_f = APP / "mux.log"
+    if log_f.exists() and log_f.stat().st_size > 2_000_000:  # keep earlier runs, but not forever
+        log_f.replace(APP / "mux.old.log")
+    logging.basicConfig(filename=str(log_f), filemode="a", level=logging.DEBUG,
                         format="%(asctime)s %(name)s %(message)s")
     import faulthandler
     fh = open(APP / "mux-crash.log", "w")
