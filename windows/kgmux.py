@@ -61,7 +61,7 @@ class UsbTransport:
         self.pid = d.idProduct
         log.info("found %04x:%04x, %d configuration(s)", d.idVendor, d.idProduct, d.bNumConfigurations)
         self.serial = self._serial(d)
-        log.info("serial read (%d chars)", len(self.serial))
+        log.info("serial read (%d chars): %s", len(self.serial), self.serial)
         for c in d:
             log.info("config %d: %s", c.bConfigurationValue,
                      [(i.bInterfaceNumber, i.bInterfaceClass, i.bInterfaceSubClass, i.bInterfaceProtocol) for i in c])
@@ -428,6 +428,8 @@ class MuxServer:
                 length, _ver, _msg, tag = struct.unpack("<IIII", self._recv_exact(c, 16))
                 req = plistlib.loads(self._recv_exact(c, length - 16))
                 mt = req.get("MessageType")
+                log.info("client asks: %s %s", mt, {k: v for k, v in req.items()
+                                                    if k in ("DeviceID", "PortNumber", "PairRecordID")})
                 if mt == "ReadBUID":
                     self._send(c, tag, {"BUID": self.buid})
                 elif mt == "ListDevices":
@@ -466,8 +468,10 @@ class MuxServer:
                     self._result(c, tag, RESULT_OK)
                 else:
                     self._result(c, tag, RESULT_BADCOMMAND)
-        except (EOFError, ConnectionError, OSError):
+        except EOFError:
             pass
+        except Exception:
+            log.exception("client connection failed")
         finally:
             try:
                 c.close()

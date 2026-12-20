@@ -60,8 +60,9 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.9.3"
+VERSION = "0.9.4"
 CHANGES = [
+    ("0.9.4", "More detail in the USB log when adding a phone fails."),
     ("0.9.3", "Details boxes no longer fold or jump while a job runs, and have a Copy button. "
               "Adding a phone waits longer (5 tries, up to 60 s for the iPhone to come back)."),
     ("0.9.2", "Adding a phone: if the iPhone reconnects its USB right after Trust, the app connects again "
@@ -334,7 +335,7 @@ async def _usb_again(tries=12):
                 raise RuntimeError(f"The iPhone did not come back on USB: {e}") from e
 
 
-def _mux_log_tail(n=25):
+def _mux_log_tail(n=40):
     try:
         return "\n".join((P.APP / "mux.log").read_text(errors="replace").splitlines()[-n:])
     except OSError:
