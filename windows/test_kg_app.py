@@ -341,6 +341,13 @@ class TestApi(Base):
 
 
 class TestPairRetry(unittest.TestCase):
+    def test_serial_padding_removed(self):
+        import kgmux
+        import usb.util
+        d = mock.Mock(iSerialNumber=3)
+        with mock.patch.object(usb.util, "get_string", return_value="00008110001151380000000E" + "\x00" * 16):
+            self.assertEqual(kgmux.UsbTransport._serial(d), "00008110-001151380000000E")
+
     def test_usb_dropped(self):
         from pymobiledevice3.exceptions import MuxException
         self.assertTrue(kg_app._usb_dropped(MuxException("usbmuxd closed the connection.")))

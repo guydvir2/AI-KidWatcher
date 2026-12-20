@@ -95,6 +95,8 @@ class UsbTransport:
     def _serial(d):
         import usb.util
         s = usb.util.get_string(d, d.iSerialNumber) or ""
+        # some iPhones pad the USB serial with NUL/control bytes (seen: 24 hex + 16 padding)
+        s = "".join(ch for ch in s.split("\x00")[0] if ch.isprintable()).strip()
         if len(s) == 24:  # newer devices: insert the dash, as usbmuxd does
             s = s[:8] + "-" + s[8:]
         return s

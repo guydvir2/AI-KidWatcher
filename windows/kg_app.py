@@ -60,8 +60,10 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.9.4"
+VERSION = "0.9.5"
 CHANGES = [
+    ("0.9.5", "Fix: adding some iPhones failed at once ('usbmuxd closed the connection'): their USB serial "
+              "has hidden padding characters. They are removed now."),
     ("0.9.4", "More detail in the USB log when adding a phone fails."),
     ("0.9.3", "Details boxes no longer fold or jump while a job runs, and have a Copy button. "
               "Adding a phone waits longer (5 tries, up to 60 s for the iPhone to come back)."),
