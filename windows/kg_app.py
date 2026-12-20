@@ -60,8 +60,10 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.9.2"
+VERSION = "0.9.3"
 CHANGES = [
+    ("0.9.3", "Details boxes no longer fold or jump while a job runs, and have a Copy button. "
+              "Adding a phone waits longer (5 tries, up to 60 s for the iPhone to come back)."),
     ("0.9.2", "Adding a phone: if the iPhone reconnects its USB right after Trust, the app connects again "
               "(up to 3 tries) instead of failing. The USB log is kept and shown when adding fails."),
     ("0.9.1", "Fix: no more 'Failed to remove temporary directory' warning after an update. Old temp folders are cleaned."),
@@ -321,7 +323,7 @@ def _usb_dropped(e):
                                   "connectionabort", "broken pipe", "no device", "notpaired", "muxexception"))
 
 
-async def _usb_again(tries=6):
+async def _usb_again(tries=12):
     """The iPhone is coming back on USB: wait for it (the driver is already there)."""
     for i in range(tries):
         await asyncio.sleep(5)
@@ -347,18 +349,19 @@ async def pair_phone(kid, password=None):
     mux = _usb()
     try:
         P.say("Tap 'Trust' on the iPhone and enter its passcode (2 minutes).")
-        for attempt in range(3):
+        for attempt in range(5):
             try:
                 lockdown = await create_using_usbmux(serial=mux.serial, autopair=True, pair_timeout=120,
                                                      pairing_records_cache_folder=P.PAIR_DIR, usbmux_address=mux.addr)
                 break
             except Exception as e:
                 # Some iPhones reconnect their USB right after Trust; the link drops, so open it again.
-                if attempt == 2 or not _usb_dropped(e):
+                if attempt == 4 or not _usb_dropped(e):
                     P.say("USB log (end):\n" + _mux_log_tail())
                     raise
-                P.say(f"The iPhone reconnected its USB ({type(e).__name__}). Trying again in 5 s: "
-                      "unlock it and tap Trust again if it asks.")
+                P.say(f"Try {attempt + 2} of 5: the iPhone reconnected its USB ({type(e).__name__}). "
+                      "Take your time: unlock it, tap Trust and type the passcode if it asks.")
+                P.say("USB log (end):\n" + _mux_log_tail(12))
                 mux.__exit__()
                 mux = await _usb_again()
         async with lockdown:

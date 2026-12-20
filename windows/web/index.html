@@ -88,7 +88,7 @@
   .bar > div { height:100%; background:var(--series-1); border-radius:99px; transition:width .6s; }
   .scanbox { background:#0f1a2e; border:1px solid #20406e; border-radius:10px; padding:10px 12px; margin-top:12px; }
   details summary { cursor:pointer; color:var(--mut); font-size:12px; margin-top:8px; }
-  details pre { margin:6px 0 0; max-height:200px; overflow:auto; font:12px/1.4 Consolas, monospace; color:#b9c6e0; white-space:pre-wrap; direction:ltr; text-align:left; }
+  details pre { margin:6px 0 0; max-height:380px; overflow:auto; font:12px/1.4 Consolas, monospace; color:#b9c6e0; white-space:pre-wrap; direction:ltr; text-align:left; }
   table.hist { width:100%; border-collapse:collapse; font-size:12px; margin-top:6px; } table.hist td { padding:4px; border-top:1px solid #1d263a; }
   .banner { border-radius:12px; padding:12px 16px; margin-bottom:14px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; border:1px solid var(--line2); background:var(--card2); }
   .banner.warn { background:#2a2110; border-color:#5a4316; } .banner.up { background:#12261f; border-color:#1f4d3a; }
@@ -369,7 +369,7 @@ const EXTRA = {
   scan_q:'Before you scan:\n\n1. Unlock the iPhone (screen on, home Wi-Fi).\n2. When it asks, type its passcode to allow the backup.\n\nWithout this the scan cannot run.',
   unlock_hint:'🔓 For every scan the iPhone must be unlocked, and its passcode typed when it asks (iOS rule).', none_yet:'No alerts. 🎉',
   ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet', bad_h:'What counts as a bad message', bad_p:'Pick a level per topic. Notice = shows only together with another hit. Alert = shows in Alerts and on Telegram. Urgent = red alert. The word rules and the AI both follow this list.',
-  bad_reset:'Back to defaults', bad_reset_q:'Set every topic back to its default level?', bad_changed:'changed', lv: { off:'Off', low:'Notice', medium:'Alert', high:'Urgent' }, mode_h:'View', m_simple:'Simple', m_adv:'Advanced', mode_p:'Simple shows what a parent needs. Advanced adds word lists, AI model, charts, driver and more.',
+  bad_reset:'Back to defaults', bad_reset_q:'Set every topic back to its default level?', bad_changed:'changed', lv: { off:'Off', low:'Notice', medium:'Alert', high:'Urgent' }, copy:'Copy', copied:'Copied', mode_h:'View', m_simple:'Simple', m_adv:'Advanced', mode_p:'Simple shows what a parent needs. Advanced adds word lists, AI model, charts, driver and more.',
   w_me_p:'{kid} wrote to {chat}', w_me_g:'{kid} wrote in the group {chat}', w_p:'{who} wrote to {kid}', w_g:'{who} wrote in the group {chat}',
   src: { rule:'🔤 Word rule', ai:'🤖 AI', both:'🔤🤖 Word rule + AI' }, why_kw:'Matched: {k}', why_ai:'AI: {r}',
   ai_disagree:'AI thought it was OK ({r}), but urgent alerts always come through.', ago_now:'just now', in_group:'group', in_private:'private chat',
@@ -390,7 +390,7 @@ const EXTRA = {
   scan_q:'לפני הסריקה:\n\n1. פתחו את נעילת האייפון (מסך דלוק, Wi-Fi של הבית).\n2. כשהוא מבקש, הקלידו את הקוד כדי לאשר את הגיבוי.\n\nבלי זה הסריקה לא יכולה לרוץ.',
   unlock_hint:'🔓 בכל סריקה האייפון צריך להיות פתוח, ולהקליד את הקוד כשהוא מבקש (חוק של iOS).', none_yet:'אין התראות. 🎉',
   ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים', bad_h:'מה נחשב הודעה רעה', bad_p:'בחרו רמה לכל נושא. לידיעה = מופיע רק יחד עם ממצא נוסף. התראה = מופיע בהתראות ובטלגרם. דחוף = התראה אדומה. כללי המילים וה-AI פועלים לפי הרשימה הזו.',
-  bad_reset:'חזרה לברירת המחדל', bad_reset_q:'להחזיר את כל הנושאים לרמת ברירת המחדל?', bad_changed:'שונה', lv: { off:'כבוי', low:'לידיעה', medium:'התראה', high:'דחוף' }, mode_h:'תצוגה', m_simple:'פשוטה', m_adv:'מתקדמת', mode_p:'פשוטה מציגה את מה שהורה צריך. מתקדמת מוסיפה רשימות מילים, מודל AI, גרפים, דרייבר ועוד.',
+  bad_reset:'חזרה לברירת המחדל', bad_reset_q:'להחזיר את כל הנושאים לרמת ברירת המחדל?', bad_changed:'שונה', lv: { off:'כבוי', low:'לידיעה', medium:'התראה', high:'דחוף' }, copy:'העתק', copied:'הועתק', mode_h:'תצוגה', m_simple:'פשוטה', m_adv:'מתקדמת', mode_p:'פשוטה מציגה את מה שהורה צריך. מתקדמת מוסיפה רשימות מילים, מודל AI, גרפים, דרייבר ועוד.',
   w_me_p:'{kid} כתב/ה אל {chat}', w_me_g:'{kid} כתב/ה בקבוצה {chat}', w_p:'{who} כתב/ה אל {kid}', w_g:'{who} כתב/ה בקבוצה {chat}',
   src: { rule:'🔤 כלל מילים', ai:'🤖 AI', both:'🔤🤖 כלל מילים + AI' }, why_kw:'זוהה: {k}', why_ai:'AI: {r}',
   ai_disagree:'ה-AI חשב שזה בסדר ({r}), אבל התראות דחופות תמיד עוברות.', ago_now:'עכשיו', in_group:'קבוצה', in_private:'שיחה פרטית',
@@ -603,7 +603,7 @@ function scanBox(p, j) {
   return `<div class="scanbox" ${big ? 'style="border-color:#5a4316;background:#2a2110"' : ''}><b>${big ? '🔓 ' : ''}${esc(t('stage.' + (g.stage || 'find')))}</b>
     <div class="bar"><div style="width:${waiting ? 100 : pct}%;${waiting ? 'background:var(--warn);opacity:.5' : ''}"></div></div>
     <div class="dim">${waiting ? esc(t('min_left', { n: Math.ceil((g.eta || 0) / 60) })) : pct + '% · ' + esc(t('left', { t: dur(g.eta || 0) }))}</div>
-    ${j ? `<details data-key="s-${p.id}"><summary>${t('details')}</summary><pre>${esc(j.log.join('\n'))}</pre></details>` : ''}</div>`;
+    ${j ? `<details data-key="s-${p.id}"><summary>${t('details')} ${copyBtn()}</summary><pre>${esc(j.log.join('\n'))}</pre></details>` : ''}</div>`;
 }
 function lastLine(p) {
   if (!p.last) return '';
@@ -643,6 +643,20 @@ function kpis() {
 }
 function beep() { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; o.connect(g); g.connect(a.destination);
   g.gain.setValueAtTime(.15, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .6); o.start(); o.stop(a.currentTime + .6); } catch (e) {} }
+const copyBtn = () => `<button class="ghost" style="padding:1px 8px;font-size:12px" onclick="event.preventDefault();copyLog(this)">⧉ ${esc(t('copy'))}</button>`;
+function copyLog(b) { const pre = b.closest('details').querySelector('pre');
+  navigator.clipboard.writeText(pre.textContent).then(() => { b.textContent = '✓ ' + t('copied'); setTimeout(() => b.textContent = '⧉ ' + t('copy'), 1500); }); }
+/* Re-draw only when something changed, and keep open boxes and their scroll position. */
+function setHTML(id, html) {
+  const el = $(id); if (el._h === html) return;
+  const keep = {};
+  el.querySelectorAll('details[data-key]').forEach(d => { const p = d.querySelector('pre');
+    keep[d.dataset.key] = { open: d.open, top: p ? p.scrollTop : 0, end: p ? p.scrollTop + p.clientHeight >= p.scrollHeight - 4 : true }; });
+  el.innerHTML = html; el._h = html;
+  el.querySelectorAll('details[data-key]').forEach(d => { const k = keep[d.dataset.key], p = d.querySelector('pre');
+    d.open = k ? k.open : d.dataset.open === '1';
+    if (p) p.scrollTop = !k || k.end ? p.scrollHeight : k.top; });
+}
 function render() {
   const s = S.settings;
   $('ver').textContent = 'v' + S.version;
@@ -655,13 +669,13 @@ function render() {
   const fp = $('f-phone'); if (fp.options.length !== S.phones.length + 1) { const cur = fp.value; fp.innerHTML = `<option value="">${t('all_kids')}</option>` + S.phones.map(p => `<option value="${esc(p.id)}">${esc(p.kid)}</option>`).join(''); fp.value = cur; }
   const cur = S.jobs.current;
   const other = cur && !/^Scan /.test(cur.title) ? cur : (S.jobs.last && !/^Scan /.test(S.jobs.last.title) && Date.now() / 1000 - S.jobs.last.ended < 300 ? S.jobs.last : null);
-  $('job').innerHTML = other ? `<div class="banner"><b>${other.state === 'running' ? '⏳' : other.state === 'done' ? '✅' : '❌'} ${esc(jobTitle(other.title))}</b>
+  setHTML('job', other ? `<div class="banner"><b>${other.state === 'running' ? '⏳' : other.state === 'done' ? '✅' : '❌'} ${esc(jobTitle(other.title))}</b>
     ${other.state === 'failed' ? `<span class="bad">${esc(other.error)}</span>` : ''}
-    <details data-key="job" style="flex-basis:100%"><summary>${t('details')}</summary><pre>${esc(other.log.join('\n'))}</pre></details></div>` : '';
+    <details data-key="job-${esc(other.title)}-${other.state}" ${other.state === 'failed' ? 'data-open="1"' : ''} style="flex-basis:100%"><summary>${t('details')} ${copyBtn()}</summary><pre>${esc(other.log.join('\n'))}</pre></details></div>` : '');
   $('probe').innerHTML = S.probe_found ? `<div class="banner">${esc(t('probe', { n: S.probe_found.name }))} <button class="main end" onclick="importProbe()">${t('probe_use')}</button></div>` : '';
   $('kpis').innerHTML = kpis();
-  $('kidpanels').innerHTML = S.phones.length ? S.phones.map(kidPanel).join('') : `<div class="empty">${esc(t('no_phones'))} <div class="row" style="justify-content:center"><button class="main" onclick="addDlg.showModal()">${t('add_phone')}</button></div></div>`;
-  $('cards').innerHTML = S.phones.length ? S.phones.map(p => {
+  setHTML('kidpanels', S.phones.length ? S.phones.map(kidPanel).join('') : `<div class="empty">${esc(t('no_phones'))} <div class="row" style="justify-content:center"><button class="main" onclick="addDlg.showModal()">${t('add_phone')}</button></div></div>`);
+  setHTML('cards', S.phones.length ? S.phones.map(p => {
     const j = cur && cur.phone === p.id ? cur : null;
     return `<div class="panel">${kidHead(p)}
       ${p.state === 'scan' && p.progress ? scanBox(p, j) : `<div class="dim" style="margin-top:10px">${t('last_scan')}: ${when(p.last_scan * 1000)}</div>${lastLine(p)}`}
@@ -670,7 +684,7 @@ function render() {
         <button class="main" onclick="post('/api/phones/${p.id}/scan', t('scan_q'))" ${p.busy ? 'disabled' : ''}>${t('scan_now')}</button>
         <button onclick="openEdit('${p.id}')">${t('edit')}</button>
         <button class="danger end" data-k="${esc(p.kid)}" onclick="post('/api/phones/${p.id}/remove', t('remove_q', { kid: this.dataset.k }))" ${p.busy ? 'disabled' : ''}>${t('remove')}</button>
-      </div><div class="dim" style="margin-top:8px">${esc(t('unlock_hint'))}</div></div>`; }).join('') : `<div class="empty">${esc(t('no_phones'))}</div>`;
+      </div><div class="dim" style="margin-top:8px">${esc(t('unlock_hint'))}</div></div>`; }).join('') : `<div class="empty">${esc(t('no_phones'))}</div>`);
   $('next').textContent = S.phones.length ? t('next', { t: when(S.next_scan) }) : '';
 }
 async function refresh() {

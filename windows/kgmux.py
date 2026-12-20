@@ -283,6 +283,7 @@ class MuxDevice:
         conn.rx_seq, conn.rx_ack, conn.rx_win = seq, ack, win << 8
         if conn.state == "connecting":
             if flags != (TH_SYN | TH_ACK):
+                log.info("port %d refused (flags 0x%02x)", conn.dport, flags)
                 conn.state = "refused"
                 conn.established.set()
                 conn.close(send_rst=False)
@@ -292,9 +293,11 @@ class MuxDevice:
                 conn.tx_ack += 1
                 conn.send_tcp(TH_ACK)
             conn.state = "connected"
+            log.info("port %d connected", conn.dport)
             conn.established.set()
         elif conn.state == "connected":
             if flags != TH_ACK:
+                log.info("port %d closed by the iPhone (flags 0x%02x)", conn.dport, flags)
                 conn.close(send_rst=False)
                 return
             if payload:
@@ -339,6 +342,7 @@ class MuxDevice:
                     break
                 data = sock.recv(n)
                 if not data:
+                    log.info("port %d closed by the computer", conn.dport)
                     break
                 with conn.slock:
                     conn.send_tcp(TH_ACK, data)
