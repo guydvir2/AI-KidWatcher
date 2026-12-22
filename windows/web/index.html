@@ -364,12 +364,12 @@ const EXTRA = {
   waiting:"🔔 Waiting for {kid}'s iPhone: unlock it and type its passcode when it asks.", waiting_nf:"🔔 Waiting for {kid}'s iPhone to be on the home Wi-Fi.",
   min_left:'{n} min left', checkin_title:'Check-in time',
   stage: { waiting_locked:'Waiting: unlock the iPhone and type its passcode', waiting_not_found:'Waiting for the iPhone on home Wi-Fi' },
-  code: { skipped_locked:'Check-in skipped: nobody typed the passcode.', skipped_not_found:'Check-in skipped: the iPhone was not home.' },
+  code: { cancelled:'Stopped by you.', stalled:'The backup stopped moving. Check the iPhone and try again.', skipped_locked:'Check-in skipped: nobody typed the passcode.', skipped_not_found:'Check-in skipped: the iPhone was not home.' },
   night_h:'Daily check-in', night_p:'At this time the app beeps you (PC + Telegram): unlock the kid\'s iPhone and type its passcode. iOS asks for it before every backup. Then the scan runs over Wi-Fi.',
   scan_q:'Before you scan:\n\n1. Unlock the iPhone (screen on, home Wi-Fi).\n2. When it asks, type its passcode to allow the backup.\n\nWithout this the scan cannot run.',
   unlock_hint:'🔓 For every scan the iPhone must be unlocked, and its passcode typed when it asks (iOS rule).', none_yet:'No alerts. 🎉',
   ai_on:'AI on', ai_off:'Word rules', s_alerts:'Alerts (7d)', s_msgs:'Messages (7d)', no_data:'No data yet', bad_h:'What counts as a bad message', bad_p:'Pick a level per topic. Notice = shows only together with another hit. Alert = shows in Alerts and on Telegram. Urgent = red alert. The word rules and the AI both follow this list.',
-  bad_reset:'Back to defaults', bad_reset_q:'Set every topic back to its default level?', bad_changed:'changed', lv: { off:'Off', low:'Notice', medium:'Alert', high:'Urgent' }, copy:'Copy', copied:'Copied', mode_h:'View', m_simple:'Simple', m_adv:'Advanced', mode_p:'Simple shows what a parent needs. Advanced adds word lists, AI model, charts, driver and more.',
+  bad_reset:'Back to defaults', bad_reset_q:'Set every topic back to its default level?', bad_changed:'changed', lv: { off:'Off', low:'Notice', medium:'Alert', high:'Urgent' }, copy:'Copy', copied:'Copied', stop_scan:'Stop', st_queued:'Waiting its turn', st_stopped:'Stopped', mode_h:'View', m_simple:'Simple', m_adv:'Advanced', mode_p:'Simple shows what a parent needs. Advanced adds word lists, AI model, charts, driver and more.',
   w_me_p:'{kid} wrote to {chat}', w_me_g:'{kid} wrote in the group {chat}', w_p:'{who} wrote to {kid}', w_g:'{who} wrote in the group {chat}',
   src: { rule:'🔤 Word rule', ai:'🤖 AI', both:'🔤🤖 Word rule + AI' }, why_kw:'Matched: {k}', why_ai:'AI: {r}',
   ai_disagree:'AI thought it was OK ({r}), but urgent alerts always come through.', ago_now:'just now', in_group:'group', in_private:'private chat',
@@ -385,12 +385,12 @@ const EXTRA = {
   waiting:'🔔 מחכה לאייפון של {kid}: פתחו אותו והקלידו את הקוד כשהוא מבקש.', waiting_nf:'🔔 מחכה שהאייפון של {kid} יתחבר ל-Wi-Fi של הבית.',
   min_left:'נותרו {n} דק׳', checkin_title:'זמן בדיקה',
   stage: { waiting_locked:'מחכה: פתחו את האייפון והקלידו את הקוד', waiting_not_found:'מחכה לאייפון ב-Wi-Fi של הבית' },
-  code: { skipped_locked:'הבדיקה דולגה: לא הוקלד קוד.', skipped_not_found:'הבדיקה דולגה: האייפון לא היה בבית.' },
+  code: { cancelled:'נעצר על ידך.', stalled:'הגיבוי נתקע. בדקו את האייפון ונסו שוב.', skipped_locked:'הבדיקה דולגה: לא הוקלד קוד.', skipped_not_found:'הבדיקה דולגה: האייפון לא היה בבית.' },
   night_h:'בדיקה יומית', night_p:'בשעה הזו האפליקציה מצפצפת לכם (במחשב ובטלגרם): פתחו את האייפון של הילד/ה והקלידו את הקוד. iOS מבקש אותו לפני כל גיבוי. אחר כך הסריקה רצה ב-Wi-Fi.',
   scan_q:'לפני הסריקה:\n\n1. פתחו את נעילת האייפון (מסך דלוק, Wi-Fi של הבית).\n2. כשהוא מבקש, הקלידו את הקוד כדי לאשר את הגיבוי.\n\nבלי זה הסריקה לא יכולה לרוץ.',
   unlock_hint:'🔓 בכל סריקה האייפון צריך להיות פתוח, ולהקליד את הקוד כשהוא מבקש (חוק של iOS).', none_yet:'אין התראות. 🎉',
   ai_on:'AI פועל', ai_off:'כללי מילים', s_alerts:'התראות (7 ימים)', s_msgs:'הודעות (7 ימים)', no_data:'אין עדיין נתונים', bad_h:'מה נחשב הודעה רעה', bad_p:'בחרו רמה לכל נושא. לידיעה = מופיע רק יחד עם ממצא נוסף. התראה = מופיע בהתראות ובטלגרם. דחוף = התראה אדומה. כללי המילים וה-AI פועלים לפי הרשימה הזו.',
-  bad_reset:'חזרה לברירת המחדל', bad_reset_q:'להחזיר את כל הנושאים לרמת ברירת המחדל?', bad_changed:'שונה', lv: { off:'כבוי', low:'לידיעה', medium:'התראה', high:'דחוף' }, copy:'העתק', copied:'הועתק', mode_h:'תצוגה', m_simple:'פשוטה', m_adv:'מתקדמת', mode_p:'פשוטה מציגה את מה שהורה צריך. מתקדמת מוסיפה רשימות מילים, מודל AI, גרפים, דרייבר ועוד.',
+  bad_reset:'חזרה לברירת המחדל', bad_reset_q:'להחזיר את כל הנושאים לרמת ברירת המחדל?', bad_changed:'שונה', lv: { off:'כבוי', low:'לידיעה', medium:'התראה', high:'דחוף' }, copy:'העתק', copied:'הועתק', stop_scan:'עצור', st_queued:'ממתין בתור', st_stopped:'נעצר', mode_h:'תצוגה', m_simple:'פשוטה', m_adv:'מתקדמת', mode_p:'פשוטה מציגה את מה שהורה צריך. מתקדמת מוסיפה רשימות מילים, מודל AI, גרפים, דרייבר ועוד.',
   w_me_p:'{kid} כתב/ה אל {chat}', w_me_g:'{kid} כתב/ה בקבוצה {chat}', w_p:'{who} כתב/ה אל {kid}', w_g:'{who} כתב/ה בקבוצה {chat}',
   src: { rule:'🔤 כלל מילים', ai:'🤖 AI', both:'🔤🤖 כלל מילים + AI' }, why_kw:'זוהה: {k}', why_ai:'AI: {r}',
   ai_disagree:'ה-AI חשב שזה בסדר ({r}), אבל התראות דחופות תמיד עוברות.', ago_now:'עכשיו', in_group:'קבוצה', in_private:'שיחה פרטית',
@@ -591,11 +591,18 @@ document.addEventListener('mousemove', (ev) => { const el = ev.target.closest &&
 /* ---- phone status ---- */
 function phoneStatus(p) {
   if (p.checkin) return ['wait', t('st_wait')];
+  if (queued(p)) return ['wait', t('st_queued')];
   if (p.state === 'scan' || p.busy) return ['scan', t('st_scan')];
+  if (p.last && p.last.code === 'cancelled') return ['wait', t('st_stopped')];
   if (p.last && !p.last.ok) return ['bad', t('st_bad')];
   if (!p.last_scan) return ['wait', t('st_new')];
   return ['ok', t('st_ok')];
 }
+const queued = (p) => (S.jobs.queued_phones || []).includes(p.id);
+const jobOf = (p) => (S.jobs.running || []).find(r => r.phone === p.id) || null;
+const scanBtn = (p) => p.busy
+  ? `<button class="danger" onclick="post('/api/phones/${p.id}/stop')">■ ${t('stop_scan')}</button>`
+  : `<button class="main" onclick="post('/api/phones/${p.id}/scan', t('scan_q'))">${t('scan_now')}</button>`;
 const initials = (s) => (s || '?').trim().slice(0, 1).toUpperCase();
 function scanBox(p, j) {
   const g = p.progress || {}, pct = g.pct || 0, waiting = /^waiting/.test(g.stage || '');
@@ -608,7 +615,7 @@ function scanBox(p, j) {
 function lastLine(p) {
   if (!p.last) return '';
   if (p.last.ok) return `<div class="ok" style="margin-top:8px">✓ ${esc(t('done_ok', { m: p.last.messages ?? '?', a: p.last.alerts ?? '?' }))}</div>`;
-  return `<div class="bad" style="margin-top:8px">✗ ${esc(p.last.code && I18N.en.code[p.last.code] ? t('code.' + p.last.code) : p.last.text)}</div>`;
+  return `<div class="${p.last.code === 'cancelled' ? 'mut' : 'bad'}" style="margin-top:8px">${p.last.code === 'cancelled' ? '■' : '✗'} ${esc(p.last.code && I18N.en.code[p.last.code] ? t('code.' + p.last.code) : p.last.text)}</div>`;
 }
 function hist(p) {
   const h = p.history || []; if (!h.length) return '';
@@ -624,13 +631,13 @@ function kidPanel(p) {
   const al = st ? days.map(d => { const x = st.days[d]; return x.high + x.medium + x.low; }) : [];
   const ms = st ? days.map(d => st.days[d].messages) : [];
   const sum = (a) => a.reduce((x, y) => x + y, 0);
-  const cur = S.jobs.current, j = cur && cur.phone === p.id ? cur : null;
+  const j = jobOf(p);
   return `<div class="panel">${kidHead(p)}
     <div class="stats3"><div><b>${sum(al.slice(-7))}</b><span>${t('s_alerts')}</span></div><div><b>${sum(ms.slice(-7))}</b><span>${t('s_msgs')}</span></div><div><b style="font-size:13px;padding-top:4px">${when(p.last_scan * 1000)}</b><span>${t('last_scan')}</span></div></div>
     ${p.state === 'scan' && p.progress ? scanBox(p, j) : lastLine(p)}
     <div class="adv">${st ? barChart(days, al, 'var(--series-1)', t('ch_alerts') + ' · ' + t('d14'), (d, x) => `${shortDay(d)}: ${x}`) : ''}
     ${st ? barChart(days, ms, 'var(--series-3)', t('ch_msgs'), (d, x) => `${shortDay(d)}: ${x}`) : ''}</div>
-    <div class="row"><button class="main" onclick="post('/api/phones/${p.id}/scan', t('scan_q'))" ${p.busy ? 'disabled' : ''}>${t('scan_now')}</button><button class="ghost" onclick="tab('phones')">${t('tabs.phones')} →</button></div>
+    <div class="row">${scanBtn(p)}<button class="ghost" onclick="tab('phones')">${t('tabs.phones')} →</button></div>
   </div>`;
 }
 function kpis() {
@@ -676,12 +683,12 @@ function render() {
   $('kpis').innerHTML = kpis();
   setHTML('kidpanels', S.phones.length ? S.phones.map(kidPanel).join('') : `<div class="empty">${esc(t('no_phones'))} <div class="row" style="justify-content:center"><button class="main" onclick="addDlg.showModal()">${t('add_phone')}</button></div></div>`);
   setHTML('cards', S.phones.length ? S.phones.map(p => {
-    const j = cur && cur.phone === p.id ? cur : null;
+    const j = jobOf(p);
     return `<div class="panel">${kidHead(p)}
       ${p.state === 'scan' && p.progress ? scanBox(p, j) : `<div class="dim" style="margin-top:10px">${t('last_scan')}: ${when(p.last_scan * 1000)}</div>${lastLine(p)}`}
       ${hist(p)}
       <div class="row">
-        <button class="main" onclick="post('/api/phones/${p.id}/scan', t('scan_q'))" ${p.busy ? 'disabled' : ''}>${t('scan_now')}</button>
+        ${scanBtn(p)}
         <button onclick="openEdit('${p.id}')">${t('edit')}</button>
         <button class="danger end" data-k="${esc(p.kid)}" onclick="post('/api/phones/${p.id}/remove', t('remove_q', { kid: this.dataset.k }))" ${p.busy ? 'disabled' : ''}>${t('remove')}</button>
       </div><div class="dim" style="margin-top:8px">${esc(t('unlock_hint'))}</div></div>`; }).join('') : `<div class="empty">${esc(t('no_phones'))}</div>`);

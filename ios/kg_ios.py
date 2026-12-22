@@ -118,16 +118,17 @@ def read_messages(db_path, since_pk=0, since_ts=None):
 
 # ---------------------------------------------------------------- backup files
 
-def extract_whatsapp(backup_dir, dest):
+def extract_whatsapp(backup_dir, dest, password=None):
     """Copy ChatStorage.sqlite (+wal/shm) out of a backup into dest. Returns db path."""
     manifest = Path(backup_dir) / "Manifest.plist"
     import plistlib
     encrypted = plistlib.loads(manifest.read_bytes()).get("IsEncrypted", False)
+    password = password or PASSWORD
     if encrypted:
-        if not PASSWORD:
+        if not password:
             raise RuntimeError("Backup is encrypted but IOS_BACKUP_PASSWORD is not set")
         from iphone_backup_decrypt import EncryptedBackup
-        eb = EncryptedBackup(backup_directory=str(backup_dir), passphrase=PASSWORD)
+        eb = EncryptedBackup(backup_directory=str(backup_dir), passphrase=password)
         for name in WA_FILES:
             try:
                 eb.extract_file(relative_path=name, domain_like=WA_GROUP_DOMAIN,

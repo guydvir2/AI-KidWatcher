@@ -4,6 +4,7 @@ import os
 import sqlite3
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import urllib.request
@@ -201,7 +202,7 @@ class TestCheckin(Base):
         import asyncio
         calls = {"n": 0}
 
-        async def locked(*a):
+        async def locked(*a, **k):
             calls["n"] += 1
             raise RuntimeError("locked")
 
@@ -338,6 +339,80 @@ class TestApi(Base):
         self.assertTrue(self.call("/api/phones/import-probe", {"kid": "Or", "password": "p"})[1]["ok"])
         self.assertIsNone(self.call("/api/status")[1]["probe_found"])
         self.assertTrue((kg_app.P.PAIR_DIR / "u9.plist").exists())
+
+
+class TestJobs(Base):
+    def wait_until(self, cond, secs=5):
+        t0 = time.time()
+        while not cond():
+            if time.time() - t0 > secs:
+                self.fail("timed out")
+            time.sleep(0.02)
+
+    def test_two_phones_scan_at_the_same_time_and_stop(self):
+        import asyncio
+        p2 = kg_app.STORE.save_phone({"udid": "u2", "kid": "Noa", "password": "pw", "state": "paired"})
+        started = []
+
+        async def fake_backup(pid, *a, **k):
+            started.append(pid)
+            await asyncio.sleep(30)  # "waiting for the passcode"
+        jobs = kg_app.Jobs()
+        with mock.patch.object(kg_app, "_backup", fake_backup):
+            jobs.add(f"Scan {self.pid}", lambda: kg_app.scan_phone(self.pid), phone=self.pid)
+            jobs.add(f"Scan {p2}", lambda: kg_app.scan_phone(p2), phone=p2)
+            self.wait_until(lambda: len(started) == 2)  # the 2nd one does not wait for the 1st
+            self.assertEqual(len(jobs.view()["running"]), 2)
+            self.assertTrue(jobs.cancel(p2))
+            self.wait_until(lambda: not jobs.busy(p2))
+            self.assertTrue(jobs.busy(self.pid))
+            self.assertEqual(jobs.view()["last"]["state"], "cancelled")
+            ph = kg_app.STORE.phone(p2)
+            self.assertEqual((ph["state"], ph["last"]["code"]), ("paired", "cancelled"))
+            jobs.cancel(self.pid)
+            self.wait_until(lambda: not jobs.busy())
+
+    def test_cancel_waiting_job_and_pairing_runs_alone(self):
+        import asyncio
+        gate = threading.Event()
+
+        async def slow():
+            while not gate.is_set():
+                await asyncio.sleep(0.02)
+        jobs = kg_app.Jobs()
+        jobs.add("Add Oz", slow, phone="new")
+        jobs.add(f"Scan {self.pid}", slow, phone=self.pid)
+        self.wait_until(lambda: jobs.view()["running"])
+        time.sleep(0.2)
+        self.assertEqual([j["title"] for j in jobs.view()["running"]], ["Add Oz"])  # the scan waits
+        self.assertTrue(jobs.cancel(self.pid))
+        self.assertFalse(jobs.busy(self.pid))
+        gate.set()
+        self.wait_until(lambda: not jobs.busy())
+
+    def test_backup_gives_up_when_no_passcode(self):
+        import asyncio
+        import contextlib
+        from pymobiledevice3.services import mobilebackup2
+
+        class FakeBk:
+            async def __aenter__(self): return self
+            async def __aexit__(self, *a): return False
+            async def backup(self, **k): await asyncio.sleep(30)
+
+        @contextlib.asynccontextmanager
+        async def lockdown():
+            yield None
+
+        async def fake_find(phone):
+            return lockdown()
+        with mock.patch.object(kg_app, "_find", fake_find), mock.patch.object(kg_app, "POLL", 0.02), \
+                mock.patch.object(mobilebackup2, "Mobilebackup2Service",
+                                  type("S", (), {"__new__": lambda cls, ld: FakeBk(),
+                                                 "selection_filter_callback": staticmethod(lambda r: None)})):
+            with self.assertRaisesRegex(RuntimeError, "locked"):
+                asyncio.run(kg_app._backup(self.pid, kg_app.STORE.phone(self.pid), Path("/tmp"), time.time(), 60,
+                                           passcode_wait=0.1))
 
 
 class TestPairRetry(unittest.TestCase):

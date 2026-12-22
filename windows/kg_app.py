@@ -60,8 +60,11 @@ def _https_setup():
 
 _https_setup()
 
-VERSION = "0.9.5"
+VERSION = "0.10.0"
 CHANGES = [
+    ("0.10.0", "Stop button for a scan. Several phones now scan at the same time, so each iPhone asks for its "
+               "passcode right away (the 2nd one no longer waits behind the 1st). A scan gives up when nobody "
+               "types the passcode in time, or when the backup stops moving."),
     ("0.9.5", "Fix: adding some iPhones failed at once ('usbmuxd closed the connection'): their USB serial "
               "has hidden padding characters. They are removed now."),
     ("0.9.4", "More detail in the USB log when adding a phone fails."),
@@ -97,58 +100,129 @@ PROBE_DIR = APP.parent / "KidsGuardProbe"
 # ------------------------------------------------------------------ jobs (one at a time)
 
 class Jobs:
-    """Pairing and scans run one at a time in a worker thread; the page shows the live log."""
+    """Background jobs with a live log for the page. Scans of different phones run side by side
+    (each phone is reached on its own over Wi-Fi), so every kid's iPhone asks for its passcode at
+    the same time. Adding a phone, the USB driver and updates run alone."""
+
+    MAX_SCANS = 4
 
     def __init__(self):
-        self.q, self.cv = [], threading.Condition()
-        self.current, self.last = None, None
-        threading.Thread(target=self._worker, daemon=True, name="jobs").start()
+        self.q, self.running, self.cv = [], [], threading.Condition()
+        self.last = None
+        self.local = threading.local()
+        threading.Thread(target=self._dispatch, daemon=True, name="jobs").start()
+
+    @staticmethod
+    def _is_scan(j):
+        return j["title"].startswith("Scan ")
 
     def add(self, title, fn, phone=None):
         with self.cv:
-            if any(j["title"] == title for j in self.q) or (self.current and self.current["title"] == title):
+            if any(j["title"] == title for j in self.q + self.running):
                 return False
-            self.q.append({"title": title, "fn": fn, "phone": phone, "log": [], "state": "waiting"})
-            self.cv.notify()
+            self.q.append({"title": title, "fn": fn, "phone": phone, "log": [], "state": "waiting",
+                           "queued": time.time()})
+            self.cv.notify_all()
         return True
 
     def busy(self, phone=None):
-        js = ([self.current] if self.current else []) + self.q
-        return any(phone is None or j["phone"] == phone for j in js)
+        with self.cv:
+            return any(phone is None or j["phone"] == phone for j in self.running + self.q)
+
+    def cancel(self, phone):
+        """Stop the job of this phone: drop it from the queue, or cancel it while it runs."""
+        with self.cv:
+            for j in self.q:
+                if j["phone"] == phone:
+                    self.q.remove(j)
+                    j.update(state="cancelled", ended=time.time())
+                    j["log"].append("Stopped before it started.")
+                    self.last = j
+                    self.cv.notify_all()
+                    return True
+            for j in self.running:
+                if j["phone"] == phone and j.get("loop") and j.get("task"):
+                    j["cancel"] = True
+                    j["loop"].call_soon_threadsafe(j["task"].cancel)
+                    return True
+        return False
 
     def post(self, msg):  # kg_probe.say() lands here while a job runs
-        if self.current is not None:
-            self.current["log"].append(msg)
+        j = getattr(self.local, "job", None)
+        if j is None:
+            with self.cv:
+                j = self.running[-1] if self.running else None
+        if j is not None:
+            j["log"].append(msg)
 
     def ask_password(self, prompt):
         raise RuntimeError("password needed")  # the page always sends it up front
 
-    def _worker(self):
+    def _can_start(self, j):
+        if not self._is_scan(j):
+            return not self.running
+        return (len(self.running) < self.MAX_SCANS and all(self._is_scan(r) for r in self.running)
+                and not any(r["phone"] == j["phone"] for r in self.running))
+
+    def _dispatch(self):
         while True:
             with self.cv:
-                while not self.q:
-                    self.cv.wait()
-                job = self.q.pop(0)
+                job = None
+                while job is None:
+                    for j in self.q:
+                        if self._can_start(j):
+                            job = j
+                            break
+                        if not self._is_scan(j):
+                            break  # keep the order: a waiting non-scan job blocks newer ones
+                    if job is None:
+                        self.cv.wait(1)
+                self.q.remove(job)
                 job.update(state="running", started=time.time())
-                self.current = job
-            try:
-                asyncio.run(job["fn"]())
-                job["state"] = "done"
-            except BaseException as e:
+                self.running.append(job)
+            threading.Thread(target=self._run, args=(job,), daemon=True, name=job["title"]).start()
+
+    def _run(self, job):
+        self.local.job = job
+
+        async def main():
+            job["loop"], job["task"] = asyncio.get_running_loop(), asyncio.current_task()
+            await job["fn"]()
+        try:
+            asyncio.run(main())
+            job["state"] = "done"
+        except BaseException as e:
+            if job.get("cancel"):
+                job["state"] = "cancelled"
+                P.say("Stopped by you.")
+            else:
                 job["state"] = "failed"
                 job["error"] = str(e) or type(e).__name__
                 P.say(f"FAILED: {type(e).__name__}: {e}")
                 if P._logf:
                     P._logf.write(traceback.format_exc())
-            job["ended"] = time.time()
-            with self.cv:
-                self.current, self.last = None, job
+        job["ended"] = time.time()
+        job.pop("loop", None), job.pop("task", None)
+        with self.cv:
+            self.running.remove(job)
+            self.last = job
+            self.cv.notify_all()
+
+    @property
+    def current(self):
+        with self.cv:
+            return self.running[0] if self.running else None
 
     def view(self):
         def v(j):
             return j and {k: j.get(k) for k in ("title", "phone", "state", "error", "started", "ended")} | \
                 {"log": j["log"][-60:]}
-        return {"current": v(self.current), "last": v(self.last), "waiting": [j["title"] for j in self.q]}
+        with self.cv:
+            running = [v(j) for j in self.running]
+            other = next((j for j in self.running if not self._is_scan(j)), None)
+            return {"current": v(other) or (running[0] if running else None), "running": running,
+                    "last": v(self.last), "waiting": [j["title"] for j in self.q],
+                    "queued_phones": [j["phone"] for j in self.q if j["phone"]]}
 
 
 JOBS = Jobs()
@@ -427,7 +501,12 @@ async def _find(phone):
     raise RuntimeError("not_found")
 
 
-async def _backup(pid, phone, work, t0, expected):
+PASSCODE_WAIT = 180  # a manual scan: how long the iPhone may wait for its passcode
+POLL = 5
+STALL_SECS = 300      # backup running but no progress at all for this long: give up
+
+
+async def _backup(pid, phone, work, t0, expected, passcode_wait=PASSCODE_WAIT):
     from pymobiledevice3.services.mobilebackup2 import BackupSelection, Mobilebackup2Service
     lockdown = await _find(phone)
     P.say(f"Found it at {getattr(lockdown, 'hostname', '?')}. The iPhone asks for its passcode: type it there.")
@@ -442,8 +521,38 @@ async def _backup(pid, phone, work, t0, expected):
                     last[0] = p
                     P.say(f"  backup {p:.0f}%")
             keep = Mobilebackup2Service.selection_filter_callback(BackupSelection.WHATSAPP.rules())
+            moved = [time.time(), False]
+            inner = progress
+
+            def progress(p):  # noqa: F811
+                moved[0], moved[1] = time.time(), moved[1] or p > 0
+                inner(p)
+            task = asyncio.ensure_future(bk.backup(full=True, backup_directory=work, filter_callback=keep,
+                                                   progress_callback=progress))
+            started = time.time()
             try:
-                await bk.backup(full=True, backup_directory=work, filter_callback=keep, progress_callback=progress)
+                while not task.done():
+                    await asyncio.wait({task}, timeout=POLL)
+                    if task.done():
+                        break
+                    if not moved[1] and time.time() - started > passcode_wait:
+                        task.cancel()
+                        P.say("Nobody typed the passcode on the iPhone in time.")
+                        raise RuntimeError("locked")
+                    if moved[1] and time.time() - moved[0] > STALL_SECS:
+                        task.cancel()
+                        P.say(f"The backup stopped moving for {STALL_SECS // 60} minutes.")
+                        raise RuntimeError("stalled")
+                task.result()
+            except asyncio.CancelledError:
+                task.cancel()
+                raise
+            except RuntimeError as e:
+                if str(e) in ("locked", "stalled"):
+                    raise
+                if "208" in str(e) or "locked" in str(e).lower() or "passcode" in str(e).lower():
+                    raise RuntimeError("locked")
+                raise
             except Exception as e:
                 if "208" in str(e) or "locked" in str(e).lower() or "passcode" in str(e).lower():
                     raise RuntimeError("locked")
@@ -471,7 +580,8 @@ async def scan_phone(pid, wait=180, checkin=False):
             work = Path(tempfile.mkdtemp(prefix="bk-", dir=str(APP)))
             try:
                 try:
-                    await _backup(pid, phone, work, t0, expected)
+                    await _backup(pid, phone, work, t0, expected,
+                                  passcode_wait=max(60, wait - (time.time() - t0)))
                 except RuntimeError as e:
                     code = str(e)
                     left = wait - (time.time() - t0)
@@ -489,10 +599,9 @@ async def scan_phone(pid, wait=180, checkin=False):
                 STORE.update_phone(pid, checkin=None)
                 P.say(f"Backup done in {int(time.time() - t0)} s. Reading WhatsApp…")
                 _progress(pid, "read", 85, t0, expected)
-                kg_ios.PASSWORD = phone["password"]
                 with tempfile.TemporaryDirectory(dir=str(APP)) as tmp:
                     try:
-                        db = kg_ios.extract_whatsapp(work / phone["udid"], tmp)
+                        db = kg_ios.extract_whatsapp(work / phone["udid"], tmp, password=phone["password"])
                     except Exception as e:
                         if "WhatsApp database not in backup" in str(e):
                             raise
@@ -511,14 +620,16 @@ async def scan_phone(pid, wait=180, checkin=False):
                                 "chats": summ["chats"], "high": summ["high"], "medium": summ["medium"],
                                 "low": summ["low"], "checkin": checkin})
     except BaseException as e:
-        code = str(e) if str(e) in ("not_found", "locked", "bad_password") else "error"
+        code = str(e) if str(e) in ("not_found", "locked", "bad_password", "stalled") else "error"
+        if isinstance(e, asyncio.CancelledError):
+            code = "cancelled"
         if checkin and code in ("not_found", "locked"):
             code = "skipped_" + code
         STORE.update_phone(pid, state="paired", progress=None, last_try=int(time.time()), checkin=None,
                            last={"ok": False, "code": code, "text": str(e)[:200]})
         STORE.add_history(pid, {"ok": False, "secs": int(time.time() - t0), "code": code, "text": str(e)[:200],
                                 "checkin": checkin})
-        if checkin:
+        if checkin and code != "cancelled":
             lang = STORE.settings().get("lang", "en")
             notify({"kind": "error", "phone": pid, "kid": kid, "title": f"{kid}: check-in skipped", "code": code,
                     "text": str(e)[:200]}, TG[lang]["skipped"].format(kid=kid))
@@ -885,7 +996,7 @@ class Api(BaseHTTPRequestHandler):
             if b.get("password"):
                 STORE.save_phone({"id": pid, "udid": STORE.phone(pid)["udid"], "password": str(b["password"])})
             return {}
-        m = re.fullmatch(r"/api/phones/(\w+)/(scan|rename|remove)", path)
+        m = re.fullmatch(r"/api/phones/(\w+)/(scan|stop|rename|remove)", path)
         if m:
             pid, act = m.groups()
             if not STORE.phone(pid):
@@ -894,6 +1005,10 @@ class Api(BaseHTTPRequestHandler):
                 if not JOBS.add(f"Scan {pid}", lambda: scan_phone(pid), phone=pid):
                     raise RuntimeError("already scanning")
                 return {"started": True}
+            if act == "stop":
+                if not JOBS.cancel(pid):
+                    raise RuntimeError("nothing to stop")
+                return {}
             if act == "rename":
                 STORE.update_phone(pid, kid=b.get("kid", ""))
                 return {}
